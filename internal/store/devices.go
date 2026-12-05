@@ -5,6 +5,11 @@ import (
 	"time"
 )
 
+// AppDevicePrefix starts the ID of a device recorded by its app name
+// because the app sends no device ID; such devices never count against
+// the device limit.
+const AppDevicePrefix = "app:"
+
 type Device struct {
 	HWID        string    `json:"hwid"`
 	Platform    string    `json:"platform"`
@@ -38,7 +43,7 @@ func (s *Store) TouchDevice(ctx context.Context, userID int64, d Device, limit i
 	}
 	if limit > 0 {
 		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_devices WHERE user_id = ?`, userID).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_devices WHERE user_id = ? AND hwid NOT LIKE 'app:%'`, userID).Scan(&count); err != nil {
 			return false, err
 		}
 		if count >= limit {

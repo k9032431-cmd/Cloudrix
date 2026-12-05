@@ -31,6 +31,10 @@ type branding struct {
 	// Key protection. HappOnly serves configs to Happ only and keeps the
 	// public subscription page from showing keys or the plain address.
 	HappOnly bool `json:"happ_only"`
+	// StrictHWID refuses apps that send no device ID (V2Box, Hiddify, …)
+	// to users with a device limit. Off, they get keys and are listed by
+	// app name; only Happ-style devices count against the limit.
+	StrictHWID bool `json:"strict_hwid"`
 	// Happ provider features (need a Provider ID from happ-proxy.com):
 	// hide server settings in the app and keep HWID reporting on.
 	ProviderID   string `json:"provider_id"`

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/k9032431-cmd/cloudrix/internal/auth"
@@ -358,10 +359,11 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	type deviceView struct {
 		store.Device
 		Online bool `json:"online"`
+		NoHWID bool `json:"no_hwid"` // listed by app name: the app sends no device ID
 	}
 	out := make([]deviceView, len(devices))
 	for i, d := range devices {
-		out[i] = deviceView{Device: d, Online: d.IP != "" && slices.Contains(online, d.IP)}
+		out[i] = deviceView{Device: d, Online: d.IP != "" && slices.Contains(online, d.IP), NoHWID: strings.HasPrefix(d.HWID, store.AppDevicePrefix)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

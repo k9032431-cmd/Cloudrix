@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -131,9 +133,15 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 		if !allowed {
 			refused = msgDeviceLimit
 		}
-	} else if u.DeviceLimit > 0 {
+	} else if u.DeviceLimit > 0 && s.branding().StrictHWID {
 		// Without an HWID the limit cannot be enforced; refuse rather than leak.
 		refused = msgNoHWID
+	} else if d, ok := appDevice(r); ok {
+		// No device ID: list the app so the admin sees who uses what. It
+		// never counts against the limit (the nodes still cap online IPs).
+		if _, err := s.store.TouchDevice(r.Context(), u.ID, d, 0); err != nil {
+			s.log.Warn("record app device", "err", err)
+		}
 	}
 
 	// Protected mode: only Happ gets configs, and it is told to hide them.
@@ -317,4 +325,35 @@ func withNotice(links []string, reason string) []string {
 		return links
 	}
 	return []string{"vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=none#" + url.PathEscape(reason)}
+}
+
+// appDevice stands in for a device that sends no ID (V2Box, Hiddify, …):
+// it is keyed by the app's User-Agent, so each app (and version) on the
+// user's devices is one entry. Store.AppDevicePrefix marks such entries.
+func appDevice(r *http.Request) (store.Device, bool) {
+	ua := strings.TrimSpace(r.UserAgent())
+	if ua == "" || strings.Contains(strings.ToLower(ua), "mozilla") {
+		return store.Device{}, false // browsers open the page, not the keys
+	}
+	sum := sha256.Sum256([]byte(ua))
+	return store.Device{
+		HWID:      store.AppDevicePrefix + hex.EncodeToString(sum[:8]),
+		Platform:  platformFromUA(ua),
+		UserAgent: ua,
+		IP:        clientIP(r),
+	}, true
+}
+
+// platformFromUA guesses the OS from an app's User-Agent.
+func platformFromUA(ua string) string {
+	l := strings.ToLower(ua)
+	for _, p := range []struct{ key, name string }{
+		{"android", "Android"}, {"iphone", "iOS"}, {"ipad", "iPadOS"}, {"ios", "iOS"},
+		{"windows", "Windows"}, {"mac", "macOS"}, {"darwin", "macOS"}, {"linux", "Linux"},
+	} {
+		if strings.Contains(l, p.key) {
+			return p.name
+		}
+	}
+	return ""
 }

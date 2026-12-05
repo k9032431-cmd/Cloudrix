@@ -159,12 +159,12 @@ export default function UserDetails({
           {devices.data && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-faint">
               <span>
-                {t('users.devicesBound', { n: devices.data.length })}
+                {t('users.devicesBound', { n: devices.data.filter((d) => !d.no_hwid).length })}
                 {user.device_limit > 0 && ` / ${user.device_limit}`}
                 {' · '}
                 {t('users.devicesOnlineNow', { n: devices.data.filter((d) => d.online).length })}
               </span>
-              {user.device_limit > 0 && devices.data.length >= user.device_limit && <span className="text-warning">{t('users.devicesFull')}</span>}
+              {user.device_limit > 0 && devices.data.filter((d) => !d.no_hwid).length >= user.device_limit && <span className="text-warning">{t('users.devicesFull')}</span>}
             </div>
           )}
           {devices.data?.length === 0 && <p className="py-6 text-center text-sm text-faint">{t('users.noDevices')}</p>}
@@ -176,10 +176,17 @@ export default function UserDetails({
               </span>
               <div className="min-w-0 flex-1 space-y-0.5 text-sm">
                 <div className="flex flex-wrap items-center gap-x-2">
-                  <span className="truncate font-medium text-foreground">{d.device_model || d.platform || t('users.deviceUnknown')}</span>
+                  <span className="truncate font-medium text-foreground">
+                    {d.no_hwid ? appName(d.user_agent) : d.device_model || d.platform || t('users.deviceUnknown')}
+                  </span>
                   <span className={cx('rounded px-1.5 py-px text-[11px] font-medium', d.online ? 'bg-success/15 text-success' : 'bg-muted text-faint')}>
                     {d.online ? t('users.deviceOnline') : t('users.deviceOffline')}
                   </span>
+                  {d.no_hwid && (
+                    <span className="rounded bg-warning/15 px-1.5 py-px text-[11px] font-medium text-warning" title={t('users.deviceNoHwidHint')}>
+                      {t('users.deviceNoHwid')}
+                    </span>
+                  )}
                 </div>
                 {(d.platform || d.os_version) && <div className="truncate text-xs text-muted-foreground">{[d.platform, d.os_version].filter(Boolean).join(' ')}</div>}
                 {d.user_agent && <div className="truncate text-xs text-faint">{t('users.deviceApp')}: {d.user_agent}</div>}
@@ -187,7 +194,7 @@ export default function UserDetails({
                   {t('users.deviceLastSeen')}: {relativeTime(d.last_seen, lang)} · {t('users.deviceFirstSeen')}: {formatDate(d.first_seen, lang)}
                 </div>
                 {d.ip && <div className="truncate font-mono text-xs text-faint">IP {d.ip}</div>}
-                <div className="truncate font-mono text-[11px] text-faint/70" title="HWID">ID {d.hwid}</div>
+                {!d.no_hwid && <div className="truncate font-mono text-[11px] text-faint/70" title="HWID">ID {d.hwid}</div>}
               </div>
               <IconButton
                 aria-label="remove device"
@@ -337,4 +344,10 @@ function SubscriptionLinks({ user, sub, onDriveChanged }: { user: User; sub: Sub
       )}
     </div>
   )
+}
+
+// appName is the app part of a User-Agent ("V2Box/1.4 (iOS)" → "V2Box 1.4").
+function appName(ua: string) {
+  const first = ua.split(/[\s(;]/)[0] || ua
+  return first.replace('/', ' ')
 }

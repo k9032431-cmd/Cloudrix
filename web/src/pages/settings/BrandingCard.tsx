@@ -143,6 +143,8 @@ export default function BrandingCard() {
             </div>
             <Toggle checked={form.happ_only} onChange={(v) => setForm({ ...form, happ_only: v })} label={t('br.happOnly')} />
             <p className="hint -mt-1 pl-12">{t('br.happOnlyHint')}</p>
+            <Toggle checked={form.strict_hwid} onChange={(v) => setForm({ ...form, strict_hwid: v })} label={t('br.strictHwid')} />
+            <p className="hint -mt-1 pl-12">{t('br.strictHwidHint')}</p>
             <Field label={t('br.providerId')} hint={t('br.providerIdHint')}>
               <Input value={form.provider_id} onChange={(e) => setForm({ ...form, provider_id: e.target.value.trim() })} placeholder="happ-proxy.com → Provider ID" />
             </Field>

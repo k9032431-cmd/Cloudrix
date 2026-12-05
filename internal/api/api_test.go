@@ -221,11 +221,12 @@ func TestDeviceLimit(t *testing.T) {
 	var u model.User
 	e.do("POST", "/api/users", root, userInput{Username: "dev", DeviceLimit: 1}, &u)
 
-	fetch := func(hwid string) string {
+	fetch := func(hwid, ua string) string {
 		req, _ := http.NewRequest("GET", e.srv.URL+"/sub/"+u.SubToken+"?format=links", nil)
 		if hwid != "" {
 			req.Header.Set("x-hwid", hwid)
 		}
+		req.Header.Set("User-Agent", ua)
 		r, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -234,26 +235,51 @@ func TestDeviceLimit(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		return string(b)
 	}
-	if !strings.HasPrefix(fetch("phone"), "trojan://") {
+	if !strings.HasPrefix(fetch("phone", "Happ/1.0"), "trojan://") {
 		t.Fatal("first device must get links")
 	}
-	if !strings.HasPrefix(fetch("phone"), "trojan://") {
+	if !strings.HasPrefix(fetch("phone", "Happ/1.0"), "trojan://") {
 		t.Fatal("known device must keep access")
 	}
-	if got := fetch("laptop"); strings.Contains(got, "trojan://") || !strings.Contains(got, url.PathEscape(msgDeviceLimit)) {
+	if got := fetch("laptop", "Happ/1.0"); strings.Contains(got, "trojan://") || !strings.Contains(got, url.PathEscape(msgDeviceLimit)) {
 		t.Fatalf("second device must be refused with a notice, got %q", got)
 	}
-	if got := fetch(""); strings.Contains(got, "trojan://") || !strings.Contains(got, url.PathEscape(msgNoHWID)) {
-		t.Fatalf("client without hwid must be refused when a limit is set, got %q", got)
+	// Apps without a device ID get keys by default and are listed by app.
+	if !strings.HasPrefix(fetch("", "V2Box/1.4 (iOS 17)"), "trojan://") {
+		t.Fatal("app without hwid must get keys when strict mode is off")
 	}
-	var devs []struct {
-		HWID   string `json:"hwid"`
-		IP     string `json:"ip"`
-		Online bool   `json:"online"`
+	type dev struct {
+		HWID     string `json:"hwid"`
+		IP       string `json:"ip"`
+		Platform string `json:"platform"`
+		Online   bool   `json:"online"`
+		NoHWID   bool   `json:"no_hwid"`
 	}
+	var devs []dev
 	e.do("GET", "/api/users/"+itoa(u.ID)+"/devices", root, nil, &devs)
-	if len(devs) != 1 || devs[0].HWID != "phone" || devs[0].IP != "127.0.0.1" || devs[0].Online {
+	if len(devs) != 2 {
 		t.Fatalf("devices = %+v", devs)
+	}
+	for _, d := range devs {
+		switch {
+		case d.HWID == "phone" && d.IP == "127.0.0.1" && !d.NoHWID && !d.Online:
+		case strings.HasPrefix(d.HWID, "app:") && d.NoHWID && d.Platform == "iOS":
+		default:
+			t.Fatalf("unexpected device %+v", d)
+		}
+	}
+	// The app entry does not take the slot: a removed phone frees it for a new one.
+	e.do("DELETE", "/api/users/"+itoa(u.ID)+"/devices?hwid=phone", root, nil, nil)
+	if !strings.HasPrefix(fetch("laptop", "Happ/1.0"), "trojan://") {
+		t.Fatal("app-only entries must not count against the limit")
+	}
+
+	// Strict mode refuses apps without a device ID.
+	if r := e.do("PUT", "/api/settings/subscription", root, branding{Title: "X", UpdateHours: 12, StrictHWID: true}, nil); r.StatusCode != 200 {
+		t.Fatalf("save branding: %d", r.StatusCode)
+	}
+	if got := fetch("", "V2Box/1.4"); strings.Contains(got, "trojan://") || !strings.Contains(got, url.PathEscape(msgNoHWID)) {
+		t.Fatalf("strict mode must refuse apps without hwid, got %q", got)
 	}
 }
 

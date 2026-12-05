@@ -242,6 +242,7 @@ export interface Device {
   user_agent: string
   ip: string // where it last fetched the subscription
   online: boolean // a node sees the user connected from that IP now
+  no_hwid?: boolean // the app sends no device ID; listed by app name
   first_seen: string
   last_seen: string
 }
@@ -308,6 +309,7 @@ export interface Branding {
   support_url: string
   web_page_url: string
   happ_only: boolean
+  strict_hwid: boolean // refuse apps without a device ID to users with a device limit
   provider_id: string
   hide_settings: boolean
   always_hwid: boolean
