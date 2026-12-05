@@ -316,7 +316,7 @@ func (s *Server) handleUserSubscription(w http.ResponseWriter, r *http.Request) 
 	if links == nil {
 		links = []string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"url": s.subURL(r, u), "links": links, "gdrive": s.userDrive(r.Context(), u)})
+	writeJSON(w, http.StatusOK, map[string]any{"url": s.subURL(r, u), "mirror_url": s.mirrorURL(u), "links": links, "gdrive": s.userDrive(r.Context(), u)})
 }
 
 // handleUserHappLink returns the user's subscription as an encrypted Happ
@@ -327,6 +327,12 @@ func (s *Server) handleUserHappLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := s.subURL(r, u)
+	if r.URL.Query().Get("kind") == "mirror" {
+		if target = s.mirrorURL(u); target == "" {
+			writeError(w, http.StatusBadRequest, "no subscription mirror is set up")
+			return
+		}
+	}
 	if r.URL.Query().Get("kind") == "gdrive" {
 		d := s.userDrive(r.Context(), u)
 		if d.URL == "" {

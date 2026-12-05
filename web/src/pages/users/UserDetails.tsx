@@ -15,6 +15,7 @@ type Tab = 'sub' | 'links' | 'devices'
 
 interface SubInfo {
   url: string
+  mirror_url?: string
   links: string[]
   gdrive: UserDrive
 }
@@ -243,24 +244,25 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 function SubscriptionLinks({ user, sub, onDriveChanged }: { user: User; sub: SubInfo; onDriveChanged: () => void }) {
   const { t, lang } = useI18n()
   const { admin } = useAuth()
-  const [kind, setKind] = useState<'direct' | 'gdrive' | 'happ'>('direct')
+  const [kind, setKind] = useState<'direct' | 'mirror' | 'gdrive' | 'happ'>(sub.mirror_url ? 'mirror' : 'direct')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const drive = sub.gdrive
   const encrypt = kind === 'happ'
-  const plain = kind === 'gdrive' ? drive.url : sub.url
+  const plain = kind === 'gdrive' ? drive.url : kind === 'mirror' ? sub.mirror_url : sub.url
   // Encrypted Happ link: the app hides the address and every key inside.
   const [happ, setHapp] = useState<string | null>(null)
   useEffect(() => {
     if (!encrypt || happ) return
     let stale = false
-    get<{ link: string }>(`/api/users/${user.id}/happ-link?kind=direct`)
+    // Through the mirror when there is one: the panel's domain may be blocked.
+    get<{ link: string }>(`/api/users/${user.id}/happ-link?kind=${sub.mirror_url ? 'mirror' : 'direct'}`)
       .then((r) => !stale && setHapp(r.link))
       .catch((e) => !stale && setError((e as Error).message))
     return () => {
       stale = true
     }
-  }, [encrypt, user.id, happ])
+  }, [encrypt, user.id, happ, sub.mirror_url])
   const url = encrypt ? happ ?? '' : plain
 
   const createDrive = async () => {
@@ -285,6 +287,7 @@ function SubscriptionLinks({ user, sub, onDriveChanged }: { user: User; sub: Sub
         onChange={setKind}
         options={[
           { value: 'direct', label: t('sub.kind.direct') },
+          ...(sub.mirror_url ? [{ value: 'mirror' as const, label: t('sub.kind.mirror') }] : []),
           {
             value: 'gdrive',
             label: (
@@ -308,6 +311,7 @@ function SubscriptionLinks({ user, sub, onDriveChanged }: { user: User; sub: Sub
 
       {encrypt && <p className="mb-3 text-xs text-muted-foreground">{t('sub.encryptedHint')}</p>}
       {kind === 'gdrive' && <p className="mb-3 text-xs text-muted-foreground">{t('sub.gdriveHint')}</p>}
+      {kind === 'mirror' && <p className="mb-3 text-xs text-muted-foreground">{t('sub.mirrorHint')}</p>}
       <ErrorNote error={error ?? (kind === 'gdrive' ? drive.error ?? null : null)} />
 
       {encrypt && !url ? (

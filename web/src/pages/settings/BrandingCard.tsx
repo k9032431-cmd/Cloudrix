@@ -4,7 +4,7 @@ import { put } from '../../lib/api'
 import { useFetch } from '../../lib/hooks'
 import { useI18n } from '../../lib/i18n'
 import type { Branding } from '../../lib/types'
-import { Button, Card, ErrorNote, Field, Input, Select, Textarea, Toggle } from '../../components/ui'
+import { Button, Card, CopyButton, ErrorNote, Field, Input, Select, Textarea, Toggle } from '../../components/ui'
 
 const VARIABLES = ['USERNAME', 'NOTE', 'EXPIRE_DATE', 'DAYS_LEFT', 'DATA_LEFT', 'DATA_USED', 'DATA_LIMIT', 'STATUS'] as const
 
@@ -145,6 +145,17 @@ export default function BrandingCard() {
             <p className="hint -mt-1 pl-12">{t('br.happOnlyHint')}</p>
             <Toggle checked={form.strict_hwid} onChange={(v) => setForm({ ...form, strict_hwid: v })} label={t('br.strictHwid')} />
             <p className="hint -mt-1 pl-12">{t('br.strictHwidHint')}</p>
+            <Field label={t('br.mirrorUrl')} hint={t('br.mirrorUrlHint')}>
+              <Input value={form.mirror_url ?? ''} onChange={(e) => setForm({ ...form, mirror_url: e.target.value.trim() })} placeholder="https://my-project.firebaseapp.com" />
+            </Field>
+            {form.mirror_url && form.mirror_secret && (
+              <Field label={t('br.mirrorSecret')} hint={t('br.mirrorSecretHint')}>
+                <div className="flex items-center gap-2">
+                  <Input readOnly value={form.mirror_secret} className="font-mono text-xs" />
+                  <CopyButton text={form.mirror_secret} />
+                </div>
+              </Field>
+            )}
             <Field label={t('br.providerId')} hint={t('br.providerIdHint')}>
               <Input value={form.provider_id} onChange={(e) => setForm({ ...form, provider_id: e.target.value.trim() })} placeholder="happ-proxy.com → Provider ID" />
             </Field>

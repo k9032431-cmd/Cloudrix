@@ -2,9 +2,13 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -35,6 +39,12 @@ type branding struct {
 	// to users with a device limit. Off, they get keys and are listed by
 	// app name; only Happ-style devices count against the limit.
 	StrictHWID bool `json:"strict_hwid"`
+	// MirrorURL is a proxy on another domain (Firebase Hosting, …) that
+	// forwards subscription requests here with their headers, so device
+	// IDs work where the panel's domain is blocked. The proxy proves itself
+	// with MirrorSecret to pass on the user's real IP.
+	MirrorURL    string `json:"mirror_url,omitempty"`
+	MirrorSecret string `json:"mirror_secret,omitempty"`
 	// Happ provider features (need a Provider ID from happ-proxy.com):
 	// hide server settings in the app and keep HWID reporting on.
 	ProviderID   string `json:"provider_id"`
@@ -151,6 +161,13 @@ func (s *Server) handleUpdateBranding(w http.ResponseWriter, r *http.Request) {
 	in.SupportURL, in.WebPageURL = strings.TrimSpace(in.SupportURL), strings.TrimSpace(in.WebPageURL)
 	in.ProviderID = strings.TrimSpace(in.ProviderID)
 	in.PingURL = strings.TrimSpace(in.PingURL)
+	in.MirrorURL = strings.TrimRight(strings.TrimSpace(in.MirrorURL), "/")
+	in.MirrorSecret = strings.TrimSpace(in.MirrorSecret)
+	if in.MirrorURL != "" && in.MirrorSecret == "" {
+		if in.MirrorSecret = s.branding().MirrorSecret; in.MirrorSecret == "" {
+			in.MirrorSecret = randomHex(24)
+		}
+	}
 	switch {
 	case in.Title == "" || utf8.RuneCountInString(in.Title) > 64:
 		writeError(w, http.StatusBadRequest, "title must be 1-64 characters")
@@ -173,6 +190,12 @@ func (s *Server) handleUpdateBranding(w http.ResponseWriter, r *http.Request) {
 		return
 	case in.PingURL != "" && !strings.HasPrefix(in.PingURL, "https://") && !strings.HasPrefix(in.PingURL, "http://"):
 		writeError(w, http.StatusBadRequest, "ping URL must start with https:// or http://")
+		return
+	case in.MirrorURL != "" && !strings.HasPrefix(in.MirrorURL, "https://"):
+		writeError(w, http.StatusBadRequest, "mirror URL must start with https://")
+		return
+	case in.MirrorSecret != "" && len(in.MirrorSecret) < 16:
+		writeError(w, http.StatusBadRequest, "mirror secret must be at least 16 characters")
 		return
 	case (in.HideSettings || in.AlwaysHWID || in.PingType != "" || in.PingMode != "") && in.ProviderID == "":
 		writeError(w, http.StatusBadRequest, "hiding settings and forced HWID need a Happ provider ID")
@@ -202,4 +225,45 @@ func (s *Server) brandingFor(ctx context.Context, u *model.User) branding {
 		b.Title = a.SubTitle
 	}
 	return b
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Headers a subscription mirror sets: its secret, and the IP of the client
+// it forwards.
+const (
+	mirrorSecretHeader = "X-Cloudrix-Mirror"
+	mirrorIPHeader     = "X-Cloudrix-Client-Ip"
+)
+
+// subClientIP is the IP of whoever fetched the subscription: the mirror's
+// client when the request came through the mirror, else the peer.
+func (s *Server) subClientIP(r *http.Request) string {
+	if s.viaMirror(r) {
+		if ip := net.ParseIP(strings.TrimSpace(r.Header.Get(mirrorIPHeader))); ip != nil {
+			return ip.String()
+		}
+	}
+	return clientIP(r)
+}
+
+// viaMirror reports whether the request came through the subscription
+// mirror, proven by its secret.
+func (s *Server) viaMirror(r *http.Request) bool {
+	secret := s.branding().MirrorSecret
+	got := r.Header.Get(mirrorSecretHeader)
+	return secret != "" && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(secret)) == 1
+}
+
+// mirrorURL is the user's subscription through the mirror, if one is set.
+func (s *Server) mirrorURL(u *model.User) string {
+	base := s.branding().MirrorURL
+	if base == "" {
+		return ""
+	}
+	return base + s.cfg.SubPath + "/" + u.SubToken
 }

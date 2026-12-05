@@ -310,6 +310,8 @@ export interface Branding {
   web_page_url: string
   happ_only: boolean
   strict_hwid: boolean // refuse apps without a device ID to users with a device limit
+  mirror_url?: string // proxy on another domain that forwards subscription requests with their headers
+  mirror_secret?: string // the proxy sends it to pass on the user's real IP
   provider_id: string
   hide_settings: boolean
   always_hwid: boolean

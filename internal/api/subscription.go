@@ -124,7 +124,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	if hwid := r.Header.Get("x-hwid"); hwid != "" {
 		allowed, err := s.store.TouchDevice(r.Context(), u.ID, store.Device{
 			HWID: hwid, Platform: r.Header.Get("x-device-os"), OSVersion: r.Header.Get("x-ver-os"),
-			DeviceModel: r.Header.Get("x-device-model"), UserAgent: r.UserAgent(), IP: clientIP(r),
+			DeviceModel: r.Header.Get("x-device-model"), UserAgent: r.UserAgent(), IP: s.subClientIP(r),
 		}, u.DeviceLimit)
 		if err != nil {
 			s.writeStoreError(w, err)
@@ -136,7 +136,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	} else if u.DeviceLimit > 0 && s.branding().StrictHWID {
 		// Without an HWID the limit cannot be enforced; refuse rather than leak.
 		refused = msgNoHWID
-	} else if d, ok := appDevice(r); ok {
+	} else if d, ok := appDevice(r, s.subClientIP(r)); ok {
 		// No device ID: list the app so the admin sees who uses what. It
 		// never counts against the limit (the nodes still cap online IPs).
 		if _, err := s.store.TouchDevice(r.Context(), u.ID, d, 0); err != nil {
@@ -248,6 +248,9 @@ func (s *Server) handleSubscriptionInfo(w http.ResponseWriter, r *http.Request) 
 		Username: u.Username, Status: u.Status, DataLimit: u.DataLimit, UsedTraffic: u.UsedTraffic,
 		ExpireAt: u.ExpireAt, ResetStrategy: u.ResetStrategy, URL: s.subURL(r, u), Links: []string{}, WireGuard: []string{},
 	}
+	if s.viaMirror(r) {
+		info.URL = s.mirrorURL(u) // the page was opened through the mirror: offer that link
+	}
 	b := s.brandingFor(r.Context(), u)
 	info.Title, info.Announce, info.SupportURL = b.Title, b.userAnnounce(u), b.SupportURL
 	if link, err := s.happ.Link(r.Context(), info.URL); err == nil {
@@ -330,7 +333,7 @@ func withNotice(links []string, reason string) []string {
 // appDevice stands in for a device that sends no ID (V2Box, Hiddify, …):
 // it is keyed by the app's User-Agent, so each app (and version) on the
 // user's devices is one entry. Store.AppDevicePrefix marks such entries.
-func appDevice(r *http.Request) (store.Device, bool) {
+func appDevice(r *http.Request, ip string) (store.Device, bool) {
 	ua := strings.TrimSpace(r.UserAgent())
 	if ua == "" || strings.Contains(strings.ToLower(ua), "mozilla") {
 		return store.Device{}, false // browsers open the page, not the keys
@@ -340,7 +343,7 @@ func appDevice(r *http.Request) (store.Device, bool) {
 		HWID:      store.AppDevicePrefix + hex.EncodeToString(sum[:8]),
 		Platform:  platformFromUA(ua),
 		UserAgent: ua,
-		IP:        clientIP(r),
+		IP:        ip,
 	}, true
 }
 

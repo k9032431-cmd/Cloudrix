@@ -1,0 +1,8 @@
+{
+  "hosting": {
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*"],
+    "rewrites": [{ "source": "**", "function": { "functionId": "mirror", "region": "europe-west1" } }]
+  },
+  "functions": { "source": "functions", "runtime": "nodejs20" }
+}

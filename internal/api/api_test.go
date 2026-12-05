@@ -592,3 +592,67 @@ func TestInboundPortConflict(t *testing.T) {
 		}
 	}
 }
+
+func TestSubscriptionMirror(t *testing.T) {
+	e := newEnv(t)
+	root := e.login("root", "supersecret")
+	e.do("POST", "/api/inbounds", root, model.Inbound{Tag: "tr", Protocol: model.ProtoTrojan, Port: 443, NodeID: e.node, Enabled: true, Settings: model.InboundSettings{Security: "tls"}}, nil)
+	var u model.User
+	e.do("POST", "/api/users", root, userInput{Username: "mirrored", DeviceLimit: 1}, &u)
+
+	if r := e.do("PUT", "/api/settings/subscription", root, branding{Title: "X", UpdateHours: 12, MirrorURL: "http://x.example"}, nil); r.StatusCode != 400 {
+		t.Fatalf("plain http mirror: %d", r.StatusCode)
+	}
+	var b branding
+	e.do("PUT", "/api/settings/subscription", root, branding{Title: "X", UpdateHours: 12, MirrorURL: "https://demo.firebaseapp.com/"}, &b)
+	if b.MirrorURL != "https://demo.firebaseapp.com" || len(b.MirrorSecret) < 16 {
+		t.Fatalf("mirror settings = %+v", b)
+	}
+	// Saving again without the secret keeps it.
+	var again branding
+	e.do("PUT", "/api/settings/subscription", root, branding{Title: "Y", UpdateHours: 12, MirrorURL: b.MirrorURL}, &again)
+	if again.MirrorSecret != b.MirrorSecret {
+		t.Fatal("secret changed on save")
+	}
+
+	var info struct {
+		MirrorURL string `json:"mirror_url"`
+	}
+	e.do("GET", "/api/users/"+itoa(u.ID)+"/subscription", root, nil, &info)
+	if info.MirrorURL != "https://demo.firebaseapp.com/sub/"+u.SubToken {
+		t.Fatalf("mirror_url = %q", info.MirrorURL)
+	}
+
+	fetch := func(hwid, secret, ip string) {
+		req, _ := http.NewRequest("GET", e.srv.URL+"/sub/"+u.SubToken+"?format=links", nil)
+		req.Header.Set("x-hwid", hwid)
+		req.Header.Set(mirrorSecretHeader, secret)
+		req.Header.Set(mirrorIPHeader, ip)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+	}
+	devIP := func(hwid string) string {
+		var devs []struct {
+			HWID string `json:"hwid"`
+			IP   string `json:"ip"`
+		}
+		e.do("GET", "/api/users/"+itoa(u.ID)+"/devices", root, nil, &devs)
+		for _, d := range devs {
+			if d.HWID == hwid {
+				return d.IP
+			}
+		}
+		return ""
+	}
+	fetch("phone", b.MirrorSecret, "203.0.113.7")
+	if got := devIP("phone"); got != "203.0.113.7" {
+		t.Fatalf("mirror client IP = %q", got)
+	}
+	fetch("phone", "wrong-secret-wrong-secret", "198.51.100.1")
+	if got := devIP("phone"); got != "127.0.0.1" {
+		t.Fatalf("forged IP accepted: %q", got)
+	}
+}
