@@ -211,6 +211,7 @@ export interface Host {
   use_sni_as_host?: boolean
   fragment?: { packets: string; length: string; interval: string }
   description?: string
+  no_number?: boolean // keep the name as is: no "#1", "#2" among same names
 }
 
 export type NodeStatus = 'connected' | 'connecting' | 'error' | 'disabled'

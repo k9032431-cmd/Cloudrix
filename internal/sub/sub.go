@@ -28,7 +28,9 @@ type Endpoint struct {
 	// Description is the caption Happ shows under the link name; links
 	// carry it only when Happ is set (other apps would show it in the name).
 	Description string
-	Happ        bool
+	// KeepName: the host asked not to number keys with the same name.
+	KeepName bool
+	Happ     bool
 }
 
 // ForHapp marks endpoints as going to the Happ app, so links carry their
@@ -105,7 +107,7 @@ func Resolve(u *model.User, inbounds []*model.Inbound, groups model.Groups, node
 					addr = defaultHost
 				}
 				c := withHost(in, h.HostSettings)
-				ep := Endpoint{Inbound: c, Host: addr, Remark: RenderRemark(c, u), Description: renderDescription(h.Description, u)}
+				ep := Endpoint{Inbound: c, Host: addr, Remark: RenderRemark(c, u), Description: renderDescription(h.Description, u), KeepName: h.NoNumber}
 				if in.SelfSigned() && h.Security != "none" {
 					// self-signed: clients cannot verify the chain, so they skip
 					// it (older apps) or pin the certificate hash (Xray 26+)
@@ -135,15 +137,18 @@ func Resolve(u *model.User, inbounds []*model.Inbound, groups model.Groups, node
 // numberSameNames tells keys with the same name apart: "France #1",
 // "France #2", top to bottom. Numbers follow what the user gets, so when
 // one is disabled the next ones move up; a name used once stays as is.
+// Hosts set to keep their names are left out and not counted.
 func numberSameNames(eps []Endpoint) {
 	count := map[string]int{}
 	for _, ep := range eps {
-		count[ep.Remark]++
+		if !ep.KeepName {
+			count[ep.Remark]++
+		}
 	}
 	seen := map[string]int{}
 	for i := range eps {
 		name := eps[i].Remark
-		if count[name] < 2 {
+		if eps[i].KeepName || count[name] < 2 {
 			continue
 		}
 		seen[name]++

@@ -311,4 +311,11 @@ func TestSameNamesNumbered(t *testing.T) {
 	if got := names(); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("one left: %v", got)
 	}
+	// a host can keep its name: it is neither numbered nor counted
+	in.Hosts[0].Enabled, in.Hosts[2].Enabled = true, true
+	in.Hosts[2].NoNumber = true
+	want = []string{"1.1.1.1 France #1", "2.2.2.2 Germany", "3.3.3.3 France", "4.4.4.4 France #2"}
+	if got := names(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("one kept as is: %v", got)
+	}
 }

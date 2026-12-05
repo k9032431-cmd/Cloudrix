@@ -2,11 +2,13 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/k9032431-cmd/cloudrix/internal/model"
+	"github.com/k9032431-cmd/cloudrix/internal/store"
 	"github.com/k9032431-cmd/cloudrix/internal/sub"
 )
 
@@ -160,4 +162,51 @@ func (s *Server) handleReorderHosts(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "host.reorder", "", "")
 	s.usersChanged()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleBulkHosts applies one action to several hosts:
+// {"ids": [...], "action": "enable" | "disable" | "delete" | "number" | "no_number"}.
+func (s *Server) handleBulkHosts(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IDs    []int64 `json:"ids"`
+		Action string  `json:"action"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	switch in.Action {
+	case "enable", "disable", "delete", "number", "no_number":
+	default:
+		writeError(w, http.StatusBadRequest, "unknown action")
+		return
+	}
+	affected := 0
+	for _, id := range in.IDs {
+		h, err := s.store.GetHost(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		switch in.Action {
+		case "delete":
+			err = s.store.DeleteHost(r.Context(), id)
+		case "enable", "disable":
+			h.Enabled = in.Action == "enable"
+			err = s.store.UpdateHost(r.Context(), h)
+		default: // number, no_number
+			h.NoNumber = in.Action == "no_number"
+			err = s.store.UpdateHost(r.Context(), h)
+		}
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		affected++
+	}
+	s.audit(r, "host.bulk", in.Action, fmt.Sprint(affected))
+	s.usersChanged()
+	writeJSON(w, http.StatusOK, map[string]int{"affected": affected})
 }

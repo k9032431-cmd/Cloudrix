@@ -1,15 +1,19 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/k9032431-cmd/cloudrix/internal/auth"
 	"github.com/k9032431-cmd/cloudrix/internal/model"
 	"github.com/k9032431-cmd/cloudrix/internal/nodeproto"
+	"github.com/k9032431-cmd/cloudrix/internal/store"
 )
 
 type adminInput struct {
@@ -294,6 +298,68 @@ func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "node.delete", n.Name, "")
 	s.usersChanged()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleBulkNodes applies one action to several nodes:
+// {"ids": [...], "action": "enable" | "disable" | "delete"}. A delete is
+// refused as a whole while an inbound exits through one of the nodes.
+func (s *Server) handleBulkNodes(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IDs    []int64 `json:"ids"`
+		Action string  `json:"action"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Action != "enable" && in.Action != "disable" && in.Action != "delete" {
+		writeError(w, http.StatusBadRequest, "unknown action")
+		return
+	}
+	if in.Action == "delete" {
+		inbounds, err := s.store.ListInbounds(r.Context())
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		for _, ib := range inbounds {
+			if ex := ib.Settings.ExitNodeID; ex != nil && slices.Contains(in.IDs, *ex) {
+				writeError(w, http.StatusConflict, "inbound "+ib.Tag+" exits through one of these nodes: change it first")
+				return
+			}
+		}
+	}
+	affected := 0
+	for _, id := range in.IDs {
+		n, err := s.store.GetNode(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		switch in.Action {
+		case "delete":
+			err = s.store.DeleteNode(r.Context(), id)
+		case "disable":
+			n.Status = model.NodeDisabled
+			err = s.store.UpdateNode(r.Context(), n)
+		case "enable":
+			if n.Status != model.NodeDisabled {
+				continue
+			}
+			n.Status = model.NodeConnecting
+			err = s.store.UpdateNode(r.Context(), n)
+		}
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		affected++
+	}
+	s.audit(r, "node.bulk", in.Action, fmt.Sprint(affected))
+	s.usersChanged()
+	writeJSON(w, http.StatusOK, map[string]int{"affected": affected})
 }
 
 func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {

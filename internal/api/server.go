@@ -133,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/hosts", s.handleListHosts)
 				r.Post("/hosts", s.handleCreateHost)
 				r.Put("/hosts/order", s.handleReorderHosts)
+				r.Post("/hosts/bulk", s.handleBulkHosts)
 				r.Put("/hosts/{id}", s.handleUpdateHost)
 				r.Delete("/hosts/{id}", s.handleDeleteHost)
 
@@ -149,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/nodes/{id}/stats", s.handleNodeStats)
 				r.Post("/nodes", s.handleCreateNode)
 				r.Put("/nodes/order", s.handleReorderNodes)
+				r.Post("/nodes/bulk", s.handleBulkNodes)
 				r.Put("/nodes/{id}", s.handleUpdateNode)
 				r.Delete("/nodes/{id}", s.handleDeleteNode)
 				r.Get("/nodes/{id}/install", s.handleNodeInstall)

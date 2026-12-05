@@ -10,6 +10,7 @@ import { useToast } from '../components/toast'
 import { ActionsMenu } from '../components/ActionsMenu'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Input, Modal, PageHeader, Select, Skeleton, Toggle } from '../components/ui'
 import { NodeStatusBadge } from '../components/StatusBadge'
+import { BulkBar, SelectBox } from '../components/BulkBar'
 import { NodesTabs } from '../components/NodesTabs'
 import { NodeStatsDialog, NodesOverview, PeriodSwitch, type StatsPeriod } from './nodes/NodeStats'
 
@@ -32,9 +33,32 @@ export default function Nodes() {
   const [list, setList] = useState<Node[]>([])
   const dragging = useRef(false)
   const toast = useToast()
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [bulkDeleting, setBulkDeleting] = useState(false)
   useEffect(() => {
     if (!dragging.current) setList(data ?? [])
   }, [data])
+  // a node deleted elsewhere drops out of the selection
+  useEffect(() => setSelected((sel) => new Set([...sel].filter((id) => data?.some((n) => n.id === id)))), [data])
+  const pick = (id: number) =>
+    setSelected((sel) => {
+      const next = new Set(sel)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const allPicked = list.length > 0 && list.every((n) => selected.has(n.id))
+  const pickAll = () => setSelected(allPicked ? new Set() : new Set(list.map((n) => n.id)))
+  const bulk = async (action: string) => {
+    try {
+      const res = await post<{ affected: number }>('/api/nodes/bulk', { ids: [...selected], action })
+      toast(t('bulk.done', { n: res.affected }), 'success')
+      setSelected(new Set())
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+    reload()
+  }
   const saveOrder = async () => {
     dragging.current = false
     const ids = list.map((n) => n.id)
@@ -94,6 +118,25 @@ export default function Nodes() {
           <Skeleton className="h-14 w-full" />
         </Card>
       ) : (
+        <>
+        <div className="mb-3 flex items-center gap-2">
+          <label className="flex h-[34px] shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground ring-1 ring-inset ring-border hover:bg-muted/60">
+            <SelectBox checked={allPicked} indeterminate={selected.size > 0} onChange={pickAll} label={t('bulk.selectAll')} />
+            {t('bulk.selectAll')}
+          </label>
+        </div>
+        <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
+          <Button size="sm" variant="secondary" onClick={() => bulk('enable')}>
+            {t('hosts.enable')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => bulk('disable')}>
+            {t('hosts.disable')}
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => setBulkDeleting(true)}>
+            <Trash2 />
+            {t('common.delete')}
+          </Button>
+        </BulkBar>
         <Reorder.Group axis="y" values={list} onReorder={setList} className="grid gap-2">
           {list.map((n) => (
             <NodeRow
@@ -101,6 +144,8 @@ export default function Nodes() {
               node={n}
               coreName={cores?.find((c) => c.id === n.core_id)?.name ?? '—'}
               message={message(n)}
+              selected={selected.has(n.id)}
+              onSelect={() => pick(n.id)}
               onDragStart={() => (dragging.current = true)}
               onDrop={saveOrder}
               onInstall={() => setInstalling(n)}
@@ -110,6 +155,7 @@ export default function Nodes() {
             />
           ))}
         </Reorder.Group>
+        </>
       )}
       {editing && (
         <NodeForm
@@ -138,6 +184,13 @@ export default function Nodes() {
           reload()
         }}
       />
+      <Confirm
+        open={bulkDeleting}
+        onClose={() => setBulkDeleting(false)}
+        title={t('common.delete')}
+        message={t('bulk.confirmDelete', { n: selected.size })}
+        onConfirm={() => bulk('delete')}
+      />
     </>
   )
 }
@@ -156,6 +209,8 @@ function NodeRow({
   node: n,
   coreName,
   message,
+  selected,
+  onSelect,
   onDragStart,
   onDrop,
   onInstall,
@@ -166,6 +221,8 @@ function NodeRow({
   node: Node
   coreName: string
   message: string
+  selected: boolean
+  onSelect: () => void
   onDragStart: () => void
   onDrop: () => void
   onInstall: () => void
@@ -176,7 +233,14 @@ function NodeRow({
   const { t, lang } = useI18n()
   const drag = useDragControls()
   return (
-    <Reorder.Item value={n} dragListener={false} dragControls={drag} onDragEnd={onDrop} className="card flex items-center gap-2 px-2 py-2.5 sm:gap-3 sm:px-3">
+    <Reorder.Item
+      value={n}
+      dragListener={false}
+      dragControls={drag}
+      onDragEnd={onDrop}
+      className={`card flex items-center gap-2 px-2 py-2.5 sm:gap-3 sm:px-3 ${selected ? 'ring-2 ring-inset ring-primary/40' : ''}`}
+    >
+      <SelectBox checked={selected} onChange={onSelect} label={t('bulk.select', { name: n.name })} />
       <button
         type="button"
         className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-faint hover:text-foreground active:cursor-grabbing"

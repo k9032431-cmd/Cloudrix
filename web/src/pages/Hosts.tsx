@@ -9,6 +9,7 @@ import type { Branding, Core, Host, Inbound, Node, UserStatus } from '../lib/typ
 import { Button, Card, Confirm, ErrorNote, Field, IconButton, Input, Modal, PageHeader, Select, Skeleton, Toggle, cx } from '../components/ui'
 import { ActionsMenu } from '../components/ActionsMenu'
 import { useToast } from '../components/toast'
+import { BulkBar, SelectBox } from '../components/BulkBar'
 
 const FINGERPRINTS = ['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized']
 const ALPNS = ['h3', 'h2', 'http/1.1']
@@ -29,7 +30,11 @@ export default function Hosts() {
   const [editing, setEditing] = useState<Host | null>(null)
   const [deleting, setDeleting] = useState<Host | null>(null)
   const [q, setQ] = useState('')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [bulkDeleting, setBulkDeleting] = useState(false)
   useEffect(() => setList(data ?? []), [data])
+  // a host deleted elsewhere drops out of the selection
+  useEffect(() => setSelected((sel) => new Set([...sel].filter((id) => data?.some((h) => h.id === id)))), [data])
 
   const inboundOf = (h: Host) => inbounds?.find((ib) => ib.id === h.inbound_id)
   const blank = (): Host => ({ id: 0, inbound_id: inbounds?.[0]?.id ?? 0, priority: 0, enabled: true, remark: '', address: [] })
@@ -43,6 +48,25 @@ export default function Hosts() {
     if (ids.join() === (data ?? []).map((h) => h.id).join()) return
     try {
       await put('/api/hosts/order', { ids })
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+    reload()
+  }
+  const pick = (id: number) =>
+    setSelected((sel) => {
+      const next = new Set(sel)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const allShown = shown.length > 0 && shown.every((h) => selected.has(h.id))
+  const pickAll = () => setSelected(allShown ? new Set() : new Set(shown.map((h) => h.id)))
+  const bulk = async (action: string) => {
+    try {
+      const res = await post<{ affected: number }>('/api/hosts/bulk', { ids: [...selected], action })
+      toast(t('bulk.done', { n: res.affected }), 'success')
+      setSelected(new Set())
     } catch (e) {
       toast((e as Error).message, 'error')
     }
@@ -72,7 +96,11 @@ export default function Hosts() {
       />
       <ErrorNote error={error} />
       {!!list.length && (
-        <div className="mb-3 flex gap-2">
+        <div className="mb-3 flex items-center gap-2">
+          <label className="flex h-[34px] shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground ring-1 ring-inset ring-border hover:bg-muted/60">
+            <SelectBox checked={allShown} indeterminate={selected.size > 0} onChange={pickAll} label={t('bulk.selectAll')} />
+            <span className="hide-sm">{t('bulk.selectAll')}</span>
+          </label>
           <div className="relative min-w-0 flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('hosts.search')} className="pl-8" />
@@ -82,6 +110,24 @@ export default function Hosts() {
           </IconButton>
         </div>
       )}
+      <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
+        <Button size="sm" variant="secondary" onClick={() => bulk('enable')}>
+          {t('hosts.enable')}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => bulk('disable')}>
+          {t('hosts.disable')}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => bulk('number')}>
+          {t('hosts.bulk.number')}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => bulk('no_number')}>
+          {t('hosts.bulk.noNumber')}
+        </Button>
+        <Button size="sm" variant="danger" onClick={() => setBulkDeleting(true)}>
+          <Trash2 />
+          {t('common.delete')}
+        </Button>
+      </BulkBar>
       {!data ? (
         <Card className="p-4">
           <Skeleton className="h-14 w-full" />
@@ -116,6 +162,8 @@ export default function Hosts() {
               core={cores?.find((c) => c.id === inboundOf(h)?.core_id)}
               nodes={nodes ?? []}
               draggable={!query}
+              selected={selected.has(h.id)}
+              onSelect={() => pick(h.id)}
               onDrop={saveOrder}
               onEdit={() => setEditing(h)}
               onCopy={() => setEditing({ ...h, id: 0, remark: `${h.remark} (copy)` })}
@@ -147,6 +195,13 @@ export default function Hosts() {
           reload()
         }}
       />
+      <Confirm
+        open={bulkDeleting}
+        onClose={() => setBulkDeleting(false)}
+        title={t('common.delete')}
+        message={t('bulk.confirmDelete', { n: selected.size })}
+        onConfirm={() => bulk('delete')}
+      />
     </>
   )
 }
@@ -157,6 +212,8 @@ function HostRow({
   core,
   nodes,
   draggable,
+  selected,
+  onSelect,
   onDrop,
   onEdit,
   onCopy,
@@ -168,6 +225,8 @@ function HostRow({
   core?: Core
   nodes: Node[]
   draggable: boolean
+  selected: boolean
+  onSelect: () => void
   onDrop: () => void
   onEdit: () => void
   onCopy: () => void
@@ -182,7 +241,14 @@ function HostRow({
   const more = (h.address.length || fallback.length) - 1
   const port = h.port || inbound?.port
   return (
-    <Reorder.Item value={h} dragListener={false} dragControls={drag} onDragEnd={onDrop} className="card flex items-center gap-2 px-2 py-2.5 sm:gap-3 sm:px-3">
+    <Reorder.Item
+      value={h}
+      dragListener={false}
+      dragControls={drag}
+      onDragEnd={onDrop}
+      className={cx('card flex items-center gap-2 px-2 py-2.5 sm:gap-3 sm:px-3', selected && 'ring-2 ring-inset ring-primary/40')}
+    >
+      <SelectBox checked={selected} onChange={onSelect} label={t('bulk.select', { name: h.remark || inbound?.tag || '' })} />
       <button
         type="button"
         className={cx('flex h-8 w-6 shrink-0 touch-none items-center justify-center rounded text-faint', draggable ? 'cursor-grab hover:text-foreground active:cursor-grabbing' : 'opacity-30')}
@@ -194,7 +260,14 @@ function HostRow({
       </button>
       <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', h.enabled ? 'bg-success' : 'bg-destructive')} title={h.enabled ? t('common.enabled') : t('common.disabled')} />
       <button type="button" onClick={onEdit} className={cx('min-w-0 flex-1 text-left', !h.enabled && 'opacity-60')}>
-        <div className="truncate font-medium text-foreground">{h.remark || inbound?.tag || '—'}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-foreground">{h.remark || inbound?.tag || '—'}</span>
+          {h.no_number && (
+            <span className="shrink-0 rounded px-1.5 py-px text-[10.5px] text-muted-foreground ring-1 ring-inset ring-border" title={t('hosts.noNumberHint')}>
+              {t('hosts.noNumberTag')}
+            </span>
+          )}
+        </div>
         <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span className="truncate font-mono">
             {address}
@@ -378,6 +451,10 @@ function HostForm({ initial, inbounds, cores, onClose, onSaved }: { initial: Hos
           >
             <Input value={h.remark} onChange={(e) => set({ remark: e.target.value })} placeholder="🇳🇱 Netherlands · {USERNAME}" required />
           </Field>
+          <div className="sm:col-span-2">
+            <Toggle checked={!h.no_number} onChange={(v) => set({ no_number: !v })} label={t('hosts.number')} />
+            <p className="hint mt-1">{t('hosts.numberHint')}</p>
+          </div>
           <Field label={t('hosts.description')} hint={t('hosts.descriptionHint')} className="sm:col-span-2">
             <Input
               value={h.description ?? ''}

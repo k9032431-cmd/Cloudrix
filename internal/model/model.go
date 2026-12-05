@@ -385,6 +385,7 @@ type HostSettings struct {
 	UseSNIAsHost  bool         `json:"use_sni_as_host,omitempty"` // Host header = the SNI picked
 	Fragment      *Fragment    `json:"fragment,omitempty"`        // client TLS fragmentation
 	Description   string       `json:"description,omitempty"`     // Happ: caption under the link name
+	NoNumber      bool         `json:"no_number,omitempty"`       // keep the name as is: no "#1", "#2" among same names
 }
 
 // Fragment is the client's TLS fragmentation (Xray "fragment" / finalmask).
