@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -115,32 +116,36 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// HWID device limit: clients such as Happ and v2RayTun send x-hwid.
+	// A refused client gets one dummy key named after the reason, so any
+	// app shows the user why instead of an empty list.
+	var refused string
 	if hwid := r.Header.Get("x-hwid"); hwid != "" {
 		allowed, err := s.store.TouchDevice(r.Context(), u.ID, store.Device{
 			HWID: hwid, Platform: r.Header.Get("x-device-os"), OSVersion: r.Header.Get("x-ver-os"),
-			DeviceModel: r.Header.Get("x-device-model"), UserAgent: r.UserAgent(),
+			DeviceModel: r.Header.Get("x-device-model"), UserAgent: r.UserAgent(), IP: clientIP(r),
 		}, u.DeviceLimit)
 		if err != nil {
 			s.writeStoreError(w, err)
 			return
 		}
 		if !allowed {
-			eps = nil
-			w.Header().Set("Announce", b64Header("Device limit reached"))
+			refused = msgDeviceLimit
 		}
 	} else if u.DeviceLimit > 0 {
 		// Without an HWID the limit cannot be enforced; refuse rather than leak.
-		eps = nil
-		w.Header().Set("Announce", b64Header("This client does not report a device ID"))
+		refused = msgNoHWID
 	}
 
 	// Protected mode: only Happ gets configs, and it is told to hide them.
-	if s.branding().HappOnly && !isHapp(r) {
+	if refused == "" && s.branding().HappOnly && !isHapp(r) {
+		refused = msgHappOnly
+	}
+	if refused != "" {
 		eps = nil
-		w.Header().Set("Announce", b64Header("Import this subscription in Happ"))
+		w.Header().Set("Announce", b64Header(refused))
 	}
 
-	s.writeSubHeaders(w, u)
+	s.writeSubHeaders(r.Context(), w, u)
 	switch format {
 	case "clash":
 		body, err := sub.Clash(u, eps)
@@ -160,10 +165,10 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(body)
 	case "links":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(strings.Join(sub.Links(u, eps), "\n")))
+		_, _ = w.Write([]byte(strings.Join(withNotice(sub.Links(u, eps), refused), "\n")))
 	default:
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		lines := sub.Links(u, eps)
+		lines := withNotice(sub.Links(u, eps), refused)
 		if isHapp(r) {
 			// Happ also reads the provider ID from the body, which survives
 			// proxies and CDNs that drop unknown response headers.
@@ -173,9 +178,9 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) writeSubHeaders(w http.ResponseWriter, u *model.User) {
+func (s *Server) writeSubHeaders(ctx context.Context, w http.ResponseWriter, u *model.User) {
 	h := w.Header()
-	b := s.branding()
+	b := s.brandingFor(ctx, u)
 	var expire int64
 	if u.ExpireAt != nil {
 		expire = u.ExpireAt.Unix()
@@ -235,7 +240,7 @@ func (s *Server) handleSubscriptionInfo(w http.ResponseWriter, r *http.Request) 
 		Username: u.Username, Status: u.Status, DataLimit: u.DataLimit, UsedTraffic: u.UsedTraffic,
 		ExpireAt: u.ExpireAt, ResetStrategy: u.ResetStrategy, URL: s.subURL(r, u), Links: []string{}, WireGuard: []string{},
 	}
-	b := s.branding()
+	b := s.brandingFor(r.Context(), u)
 	info.Title, info.Announce, info.SupportURL = b.Title, b.userAnnounce(u), b.SupportURL
 	if link, err := s.happ.Link(r.Context(), info.URL); err == nil {
 		info.HappLink = link
@@ -295,4 +300,21 @@ func (s *Server) handleWireGuardConf(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// Why a subscription came without keys, shown as the name of a dummy key
+// and as the app's announcement.
+const (
+	msgDeviceLimit = "⛔ Лимит устройств: ключ уже используется на другом устройстве"
+	msgNoHWID      = "⛔ Приложение не передаёт Device ID. Используйте Happ"
+	msgHappOnly    = "⛔ Откройте эту подписку в приложении Happ"
+)
+
+// withNotice replaces the links with one key that cannot connect and is
+// named after the reason, when the subscription was refused.
+func withNotice(links []string, reason string) []string {
+	if reason == "" {
+		return links
+	}
+	return []string{"vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=none#" + url.PathEscape(reason)}
 }

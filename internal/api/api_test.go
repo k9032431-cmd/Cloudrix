@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -239,11 +240,50 @@ func TestDeviceLimit(t *testing.T) {
 	if !strings.HasPrefix(fetch("phone"), "trojan://") {
 		t.Fatal("known device must keep access")
 	}
-	if fetch("laptop") != "" {
-		t.Fatal("second device must be refused")
+	if got := fetch("laptop"); strings.Contains(got, "trojan://") || !strings.Contains(got, url.PathEscape(msgDeviceLimit)) {
+		t.Fatalf("second device must be refused with a notice, got %q", got)
 	}
-	if fetch("") != "" {
-		t.Fatal("client without hwid must be refused when a limit is set")
+	if got := fetch(""); strings.Contains(got, "trojan://") || !strings.Contains(got, url.PathEscape(msgNoHWID)) {
+		t.Fatalf("client without hwid must be refused when a limit is set, got %q", got)
+	}
+	var devs []struct {
+		HWID   string `json:"hwid"`
+		IP     string `json:"ip"`
+		Online bool   `json:"online"`
+	}
+	e.do("GET", "/api/users/"+itoa(u.ID)+"/devices", root, nil, &devs)
+	if len(devs) != 1 || devs[0].HWID != "phone" || devs[0].IP != "127.0.0.1" || devs[0].Online {
+		t.Fatalf("devices = %+v", devs)
+	}
+}
+
+func TestAdminSubTitle(t *testing.T) {
+	e := newEnv(t)
+	root := e.login("root", "supersecret")
+	e.do("POST", "/api/inbounds", root, model.Inbound{Tag: "tr", Protocol: model.ProtoTrojan, Port: 443, NodeID: e.node, Enabled: true, Settings: model.InboundSettings{Security: "tls"}}, nil)
+	var a model.Admin
+	e.do("POST", "/api/admins", root, adminInput{Username: "dealer", Password: "dealerpass1", Role: model.RoleAdmin, SubTitle: "  Dealer VPN "}, &a)
+	if a.SubTitle != "Dealer VPN" {
+		t.Fatalf("sub_title = %q", a.SubTitle)
+	}
+	dealer := e.login("dealer", "dealerpass1")
+	var mine, rootUser model.User
+	e.do("POST", "/api/users", dealer, userInput{Username: "dealer_user"}, &mine)
+	e.do("POST", "/api/users", root, userInput{Username: "root_user"}, &rootUser)
+	title := func(u model.User) string {
+		r, err := http.Get(e.srv.URL + "/sub/" + u.SubToken + "?format=links")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		b, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(r.Header.Get("Profile-Title"), "base64:"))
+		return string(b)
+	}
+	if got := title(mine); got != "Dealer VPN" {
+		t.Fatalf("dealer's user title = %q", got)
+	}
+	if got := title(rootUser); got == "Dealer VPN" || got == "" {
+		t.Fatalf("root's user title = %q", got)
 	}
 }
 

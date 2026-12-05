@@ -36,6 +36,10 @@ type Admin struct {
 	MaxUserData    int64      `json:"max_user_data"`    // cap on each user's data limit, 0 = none
 	MaxUserDevices int        `json:"max_user_devices"` // cap on each user's device limit, 0 = none
 
+	// SubTitle replaces the panel's subscription title for this admin's
+	// users, so each dealer can brand their own; empty = the panel's title.
+	SubTitle string `json:"sub_title"`
+
 	UsersCount int `json:"users_count"` // users the admin owns (filled by the API, not stored)
 }
 

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/k9032431-cmd/cloudrix/internal/auth"
 	"github.com/k9032431-cmd/cloudrix/internal/model"
@@ -27,15 +28,19 @@ type adminInput struct {
 	MaxUserData    int64      `json:"max_user_data"`
 	MaxUserDevices int        `json:"max_user_devices"`
 	ResetTraffic   bool       `json:"reset_traffic"` // start the traffic count over
+	SubTitle       string     `json:"sub_title"`     // subscription title for this admin's users
 }
 
 func (in *adminInput) limitsValid() bool {
-	return in.UserLimit >= 0 && in.DataLimit >= 0 && in.MaxUserData >= 0 && in.MaxUserDevices >= 0
+	in.SubTitle = strings.TrimSpace(in.SubTitle)
+	return in.UserLimit >= 0 && in.DataLimit >= 0 && in.MaxUserData >= 0 && in.MaxUserDevices >= 0 &&
+		utf8.RuneCountInString(in.SubTitle) <= 64
 }
 
 // applyLimits copies the limits; sudo admins have none.
 func (in *adminInput) applyLimits(a *model.Admin) {
 	a.UserLimit = in.UserLimit
+	a.SubTitle = in.SubTitle
 	if in.Role == model.RoleSudo {
 		a.ExpireAt, a.DataLimit, a.MaxUserData, a.MaxUserDevices = nil, 0, 0, 0
 		return

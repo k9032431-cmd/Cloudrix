@@ -198,6 +198,7 @@ function AdminForm({ admin, onClose, onSaved }: { admin: Admin | null; onClose: 
     data_limit: admin?.data_limit ?? 0,
     max_user_data: admin?.max_user_data ?? 0,
     max_user_devices: admin?.max_user_devices ?? 0,
+    sub_title: admin?.sub_title ?? '',
     reset_traffic: false,
   })
   const limited = form.role !== 'sudo'
@@ -260,6 +261,9 @@ function AdminForm({ admin, onClose, onSaved }: { admin: Admin | null; onClose: 
             </Field>
           )}
         </div>
+        <Field label={t('admins.subTitle')} hint={t('admins.subTitleHint')}>
+          <Input value={form.sub_title} maxLength={64} placeholder={t('admins.subTitlePlaceholder')} onChange={(e) => setForm({ ...form, sub_title: e.target.value })} />
+        </Field>
         {limited && (
           <fieldset className="grid gap-4 rounded-card border border-border p-4 sm:grid-cols-2">
             <legend className="px-1 text-xs font-medium text-muted-foreground">{t('admins.limits')}</legend>

@@ -352,7 +352,18 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, devices)
+	// A device is online when a node sees the user connected from the IP
+	// the device last fetched the subscription from.
+	online, _ := s.devices.devices(u.ID)
+	type deviceView struct {
+		store.Device
+		Online bool `json:"online"`
+	}
+	out := make([]deviceView, len(devices))
+	for i, d := range devices {
+		out[i] = deviceView{Device: d, Online: d.IP != "" && slices.Contains(online, d.IP)}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleDeleteDevice removes one device (?hwid=) or all devices of the user.

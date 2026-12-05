@@ -10,14 +10,14 @@ import (
 )
 
 const adminCols = `id, username, password_hash, role, disabled, user_limit, created_at,
-	expire_at, data_limit, used_traffic, max_user_data, max_user_devices`
+	expire_at, data_limit, used_traffic, max_user_data, max_user_devices, sub_title`
 
 func scanAdmin(row interface{ Scan(...any) error }) (*model.Admin, error) {
 	var a model.Admin
 	var created int64
 	var expire sql.NullInt64
 	err := row.Scan(&a.ID, &a.Username, &a.PasswordHash, &a.Role, &a.Disabled, &a.UserLimit, &created,
-		&expire, &a.DataLimit, &a.UsedTraffic, &a.MaxUserData, &a.MaxUserDevices)
+		&expire, &a.DataLimit, &a.UsedTraffic, &a.MaxUserData, &a.MaxUserDevices, &a.SubTitle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -33,9 +33,9 @@ func (s *Store) CreateAdmin(ctx context.Context, a *model.Admin) error {
 	a.CreatedAt = time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO admins (username, password_hash, role, disabled, user_limit, created_at,
-		expire_at, data_limit, max_user_data, max_user_devices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		expire_at, data_limit, max_user_data, max_user_devices, sub_title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Username, a.PasswordHash, a.Role, a.Disabled, a.UserLimit, unix(a.CreatedAt),
-		nullUnix(a.ExpireAt), a.DataLimit, a.MaxUserData, a.MaxUserDevices)
+		nullUnix(a.ExpireAt), a.DataLimit, a.MaxUserData, a.MaxUserDevices, a.SubTitle)
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -49,9 +49,9 @@ func (s *Store) CreateAdmin(ctx context.Context, a *model.Admin) error {
 func (s *Store) UpdateAdmin(ctx context.Context, a *model.Admin) error {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE admins SET password_hash = ?, role = ?, disabled = ?, user_limit = ?,
-		expire_at = ?, data_limit = ?, used_traffic = ?, max_user_data = ?, max_user_devices = ? WHERE id = ?`,
+		expire_at = ?, data_limit = ?, used_traffic = ?, max_user_data = ?, max_user_devices = ?, sub_title = ? WHERE id = ?`,
 		a.PasswordHash, a.Role, a.Disabled, a.UserLimit,
-		nullUnix(a.ExpireAt), a.DataLimit, a.UsedTraffic, a.MaxUserData, a.MaxUserDevices, a.ID)
+		nullUnix(a.ExpireAt), a.DataLimit, a.UsedTraffic, a.MaxUserData, a.MaxUserDevices, a.SubTitle, a.ID)
 	return affected(res, err)
 }
 

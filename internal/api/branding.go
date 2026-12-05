@@ -186,3 +186,16 @@ func (s *Server) handleUpdateBranding(w http.ResponseWriter, r *http.Request) {
 	s.drive.Trigger() // Drive copies carry the title and announcement too
 	writeJSON(w, http.StatusOK, in)
 }
+
+// brandingFor is the branding a user's subscription shows: the panel's,
+// with the title of the admin (dealer) who owns the user when they set one.
+func (s *Server) brandingFor(ctx context.Context, u *model.User) branding {
+	b := s.branding()
+	if u.AdminID == 0 {
+		return b
+	}
+	if a, err := s.store.GetAdmin(ctx, u.AdminID); err == nil && a.SubTitle != "" {
+		b.Title = a.SubTitle
+	}
+	return b
+}

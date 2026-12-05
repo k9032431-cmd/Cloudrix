@@ -229,6 +229,9 @@ var migrations = []string{
 	// nodes in the order the admin drags them to; the current order stays
 	`ALTER TABLE nodes ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
 	UPDATE nodes SET position = id;`,
+	// subscription title per admin (dealer); the IP a device last fetched from
+	`ALTER TABLE admins ADD COLUMN sub_title TEXT NOT NULL DEFAULT '';
+	ALTER TABLE user_devices ADD COLUMN ip TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

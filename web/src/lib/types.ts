@@ -12,6 +12,7 @@ export interface Admin {
   used_traffic: number
   max_user_data: number
   max_user_devices: number
+  sub_title: string // subscription title for this admin's users; '' = the panel's
   users_count: number
 }
 
@@ -239,6 +240,8 @@ export interface Device {
   os_version: string
   device_model: string
   user_agent: string
+  ip: string // where it last fetched the subscription
+  online: boolean // a node sees the user connected from that IP now
   first_seen: string
   last_seen: string
 }

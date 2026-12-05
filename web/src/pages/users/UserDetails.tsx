@@ -156,17 +156,38 @@ export default function UserDetails({
 
       {tab === 'devices' && (
         <div className="space-y-2">
+          {devices.data && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-faint">
+              <span>
+                {t('users.devicesBound', { n: devices.data.length })}
+                {user.device_limit > 0 && ` / ${user.device_limit}`}
+                {' · '}
+                {t('users.devicesOnlineNow', { n: devices.data.filter((d) => d.online).length })}
+              </span>
+              {user.device_limit > 0 && devices.data.length >= user.device_limit && <span className="text-warning">{t('users.devicesFull')}</span>}
+            </div>
+          )}
           {devices.data?.length === 0 && <p className="py-6 text-center text-sm text-faint">{t('users.noDevices')}</p>}
           {devices.data?.map((d) => (
-            <div key={d.hwid} className="flex items-center gap-3 rounded-lg bg-muted/60 p-3">
-              <Smartphone className="h-4 w-4 shrink-0 text-faint" />
-              <div className="min-w-0 flex-1 text-sm">
-                <div className="truncate font-medium text-foreground">
-                  {[d.device_model, d.platform, d.os_version].filter(Boolean).join(' · ') || d.hwid}
+            <div key={d.hwid} className="flex items-start gap-3 rounded-lg bg-muted/60 p-3">
+              <span className="relative mt-0.5 shrink-0">
+                <Smartphone className={cx('h-4 w-4', d.online ? 'text-success' : 'text-faint')} />
+                {d.online && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-success ring-2 ring-card" />}
+              </span>
+              <div className="min-w-0 flex-1 space-y-0.5 text-sm">
+                <div className="flex flex-wrap items-center gap-x-2">
+                  <span className="truncate font-medium text-foreground">{d.device_model || d.platform || t('users.deviceUnknown')}</span>
+                  <span className={cx('rounded px-1.5 py-px text-[11px] font-medium', d.online ? 'bg-success/15 text-success' : 'bg-muted text-faint')}>
+                    {d.online ? t('users.deviceOnline') : t('users.deviceOffline')}
+                  </span>
                 </div>
-                <div className="truncate text-xs text-faint">
-                  {d.user_agent} · {relativeTime(d.last_seen, lang)}
+                {(d.platform || d.os_version) && <div className="truncate text-xs text-muted-foreground">{[d.platform, d.os_version].filter(Boolean).join(' ')}</div>}
+                {d.user_agent && <div className="truncate text-xs text-faint">{t('users.deviceApp')}: {d.user_agent}</div>}
+                <div className="text-xs text-faint">
+                  {t('users.deviceLastSeen')}: {relativeTime(d.last_seen, lang)} · {t('users.deviceFirstSeen')}: {formatDate(d.first_seen, lang)}
                 </div>
+                {d.ip && <div className="truncate font-mono text-xs text-faint">IP {d.ip}</div>}
+                <div className="truncate font-mono text-[11px] text-faint/70" title="HWID">ID {d.hwid}</div>
               </div>
               <IconButton
                 aria-label="remove device"

@@ -255,7 +255,7 @@ func (d *driveSyncer) render(ctx context.Context, u *model.User) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	brand := d.s.branding()
+	brand := d.s.brandingFor(ctx, u)
 	if brand.ProviderID != "" {
 		// With a provider ID the subscription is meant for Happ, so the
 		// copy carries the captions under key names too.
