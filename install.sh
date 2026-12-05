@@ -747,8 +747,11 @@ open_firewall() {
 wait_healthy() {
   local scheme=http
   [[ $TLS == 1 ]] && scheme=https
-  for _ in $(seq 1 20); do
+  # До 60 секунд: на загруженном сервере старт с большой базой и нодами
+  # может занять дольше нескольких секунд. Если сервис упал — не ждём.
+  for i in $(seq 1 120); do
     if curl -fsk --noproxy '*' --max-time 2 "$scheme://127.0.0.1:$PANEL_PORT/health" >/dev/null 2>&1; then return 0; fi
+    if ((i > 10)) && systemctl is-failed --quiet "$SERVICE"; then return 1; fi
     sleep 0.5
   done
   return 1
@@ -1063,7 +1066,8 @@ cmd_update() {
   systemctl restart "$SERVICE"
   PANEL_PORT=$(panel_port) TLS=$(panel_tls)
   if ! wait_healthy; then
-    warn "Новая версия не запустилась — возвращаю предыдущую."
+    warn "Новая версия не запустилась — возвращаю предыдущую. Последние строки лога:"
+    journalctl -u "$SERVICE" -n 25 --no-pager 2>/dev/null | sed 's/^/    /' || true
     mv -f "$BIN.prev" "$BIN"
     systemctl restart "$SERVICE"
     die "Обновление отменено, работает прежняя версия. Причина — в логах: cloudrix-manager logs"
