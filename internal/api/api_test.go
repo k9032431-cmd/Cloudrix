@@ -604,8 +604,8 @@ func TestSubscriptionMirror(t *testing.T) {
 		t.Fatalf("plain http mirror: %d", r.StatusCode)
 	}
 	var b branding
-	e.do("PUT", "/api/settings/subscription", root, branding{Title: "X", UpdateHours: 12, MirrorURL: "https://demo.firebaseapp.com/"}, &b)
-	if b.MirrorURL != "https://demo.firebaseapp.com" || len(b.MirrorSecret) < 16 {
+	e.do("PUT", "/api/settings/subscription", root, branding{Title: "X", UpdateHours: 12, MirrorURL: "https://demo.mirror.example.com/"}, &b)
+	if b.MirrorURL != "https://demo.mirror.example.com" || len(b.MirrorSecret) < 16 {
 		t.Fatalf("mirror settings = %+v", b)
 	}
 	// Saving again without the secret keeps it.
@@ -619,7 +619,7 @@ func TestSubscriptionMirror(t *testing.T) {
 		MirrorURL string `json:"mirror_url"`
 	}
 	e.do("GET", "/api/users/"+itoa(u.ID)+"/subscription", root, nil, &info)
-	if info.MirrorURL != "https://demo.firebaseapp.com/sub/"+u.SubToken {
+	if info.MirrorURL != "https://demo.mirror.example.com/sub/"+u.SubToken {
 		t.Fatalf("mirror_url = %q", info.MirrorURL)
 	}
 
@@ -670,18 +670,18 @@ func TestSetMirrorKeepsSettings(t *testing.T) {
 	if _, err := SetMirror(ctx, st, "http://x"); err == nil {
 		t.Fatal("http mirror accepted")
 	}
-	s1, err := SetMirror(ctx, st, "https://p.firebaseapp.com/")
+	s1, err := SetMirror(ctx, st, "https://p.mirror.example.com/")
 	if err != nil || len(s1) < 16 {
 		t.Fatal(s1, err)
 	}
-	s2, _ := SetMirror(ctx, st, "https://q.firebaseapp.com")
+	s2, _ := SetMirror(ctx, st, "https://q.mirror.example.com")
 	if s2 != s1 {
 		t.Fatal("secret changed")
 	}
 	raw, _ := st.GetSetting(ctx, brandingKey)
 	var b branding
 	_ = json.Unmarshal([]byte(raw), &b)
-	if b.Title != "My VPN" || b.UpdateHours != 6 || !b.HappOnly || b.MirrorURL != "https://q.firebaseapp.com" || b.MirrorSecret != s1 {
+	if b.Title != "My VPN" || b.UpdateHours != 6 || !b.HappOnly || b.MirrorURL != "https://q.mirror.example.com" || b.MirrorSecret != s1 {
 		t.Fatalf("settings = %+v", b)
 	}
 	if _, err := SetMirror(ctx, st, ""); err != nil {

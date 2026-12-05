@@ -1753,122 +1753,6 @@ cmd_domain_cert() {
   done
 }
 
-# ---------- зеркало подписки (Firebase) ----------
-# Ссылка подписки на домене ПРОЕКТ.firebaseapp.com: функция Firebase
-# пересылает запросы приложений в панель вместе с Device ID. Всё ставится
-# отсюда: Node.js и firebase-tools — в $DATA_DIR/mirror, вход в Google — по
-# ссылке, которую открывают на телефоне. Ссылки Google Drive не меняются.
-
-MIRROR_DIR="$DATA_DIR/mirror"
-
-cmd_mirror() {
-  require_root
-  load_env
-  load_install_conf
-  detect_arch
-  have_tty || die "Настройка зеркала работает только в терминале."
-
-  printf '\n  %sЗеркало подписки на Firebase%s\n' "$C_BOLD" "$C_RESET"
-  printf '  Пользователи получат ссылку вида https://ПРОЕКТ.firebaseapp.com/sub/…\n'
-  printf '  Через неё работают Device ID, лимит и список устройств.\n'
-  printf '  Ссылки Google Drive и обычные ссылки продолжают работать как раньше.\n\n'
-  printf '  %s1)%s Установить или обновить зеркало\n' "$C_BOLD" "$C_RESET"
-  printf '  %s2)%s Отключить зеркало в панели\n' "$C_BOLD" "$C_RESET"
-  printf '  %s0)%s Назад\n\n' "$C_BOLD" "$C_RESET"
-  local choice
-  read -r -p "$(printf '%s?%s Выберите пункт: ' "$C_CYAN" "$C_RESET")" choice <"$TTY" || return 0
-  case $choice in
-    1) ;;
-    2)
-      run_as_service "$BIN" mirror off >/dev/null || die "Не удалось изменить настройки панели."
-      systemctl restart "$SERVICE"
-      ok "Зеркало отключено. Проект в Firebase остался — его можно удалить в console.firebase.google.com."
-      return 0
-      ;;
-    *) return 0 ;;
-  esac
-
-  printf '\n  Перед началом в %sconsole.firebase.google.com%s:\n' "$C_CYAN" "$C_RESET"
-  printf '    1. Create a project (имя станет адресом, например myvpn-sub).\n'
-  printf '    2. Слева внизу Upgrade → тариф Blaze, привязать карту.\n'
-  printf '       На подписки хватает бесплатного лимита; можно поставить бюджет 1$.\n\n'
-  ask_yes_no "Проект создан и тариф Blaze включён?" n || return 0
-
-  local panel_url=${CLOUDRIX_SUB_URL-}
-  if [[ -z $panel_url ]]; then
-    ask panel_url "Адрес панели из интернета (https://домен:порт)" ""
-  fi
-  panel_url=${panel_url%/}
-  [[ $panel_url == https://* ]] || die "Нужен адрес панели с https:// (сначала пункт «Домен и HTTPS-сертификат»)."
-  local sub_path=${CLOUDRIX_SUB_PATH:-sub}
-  sub_path="/${sub_path#/}" && sub_path=${sub_path%/}
-  [[ $(curl -sk --max-time 10 -o /dev/null -w '%{http_code}' "$panel_url/" || true) != 000 ]] ||
-    die "Панель не открывается по адресу $panel_url — Firebase не сможет до неё достучаться."
-
-  mkdir -p "$MIRROR_DIR"
-  local node_dir="$MIRROR_DIR/node-v$NODE_VERSION-linux-$NODE_ARCH"
-  if [[ ! -x $node_dir/bin/node ]]; then
-    info "Скачиваю Node.js $NODE_VERSION"
-    curl -fsSL --retry 3 "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$NODE_ARCH.tar.xz" | tar -xJ -C "$MIRROR_DIR" ||
-      die "Не удалось скачать Node.js."
-  fi
-  export PATH="$node_dir/bin:$MIRROR_DIR/tools/node_modules/.bin:$PATH"
-  if [[ ! -x $MIRROR_DIR/tools/node_modules/.bin/firebase ]]; then
-    info "Устанавливаю firebase-tools (1–3 минуты)"
-    npm install --silent --no-fund --no-audit --prefix "$MIRROR_DIR/tools" firebase-tools >/dev/null || die "Не удалось установить firebase-tools."
-  fi
-
-  if ! firebase projects:list >/dev/null 2>&1; then
-    info "Вход в Google: откройте ссылку ниже на телефоне, войдите в аккаунт с проектом Firebase и вставьте код сюда."
-    firebase login --no-localhost <"$TTY" || die "Вход в Google не выполнен."
-  fi
-  echo
-  firebase projects:list || die "Не удалось получить список проектов."
-  local project=""
-  ask project "Project ID из таблицы выше" ""
-  [[ $project =~ ^[a-z0-9-]{4,40}$ ]] || die "Неверный Project ID: $project"
-
-  local site="$MIRROR_DIR/site" raw="https://raw.githubusercontent.com/$REPO/${BRANCH:-main}/deploy/firebase-mirror"
-  info "Скачиваю код зеркала из $REPO"
-  mkdir -p "$site/functions" "$site/public"
-  local f
-  for f in firebase.json public/index.html functions/package.json functions/index.js; do
-    curl -fsSL --retry 3 "$raw/$f" -o "$site/$f" || die "Не удалось скачать $f"
-  done
-
-  local mirror_url="https://$project.firebaseapp.com" secret
-  secret=$(run_as_service "$BIN" mirror "$mirror_url") || die "Панель не приняла адрес зеркала (обновите панель, пункт 1)."
-  umask 077
-  printf 'PANEL_URL=%s\nMIRROR_SECRET=%s\nSUB_PATH=%s\n' "$panel_url" "$secret" "$sub_path" >"$site/functions/.env"
-  umask 022
-
-  info "Устанавливаю зависимости функции"
-  (cd "$site/functions" && npm install --silent --no-fund --no-audit --omit=dev >/dev/null) || die "npm install не удался."
-  info "Публикую зеркало в Firebase (первый раз 3–5 минут; на вопросы можно отвечать Enter)"
-  (cd "$site" && firebase deploy --project "$project" <"$TTY") || {
-    run_as_service "$BIN" mirror off >/dev/null || true # не показывать в панели нерабочую ссылку
-    warn "Публикация не удалась. Частые причины: не включён тариф Blaze; проект только что создан — подождите минуту и повторите."
-    return 1
-  }
-
-  systemctl restart "$SERVICE"
-  local code
-  for _ in 1 2 3 4 5 6; do
-    code=$(curl -sk --max-time 10 -o /dev/null -w '%{http_code}' "$mirror_url$sub_path/check" || true)
-    [[ $code == 404 || $code == 200 ]] && break
-    sleep 5
-  done
-  echo
-  if [[ $code != 404 && $code != 200 ]]; then
-    warn "Зеркало опубликовано, но пока не отвечает (код ${code:-нет}). Подождите пару минут и откройте $mirror_url в браузере."
-  else
-    ok "Зеркало работает: $mirror_url"
-  fi
-  printf '  В панели: пользователь → Subscription → вкладка «Зеркало».\n'
-  printf '  Проверьте: откройте ссылку оттуда в браузере без VPN.\n'
-  printf '  Ссылки Google Drive не изменились — старые клиенты ничего не заметят.\n\n'
-}
-
 # ---------- меню ----------
 
 menu() {
@@ -1898,7 +1782,6 @@ menu() {
     printf '  %s8)%s Сделать резервную копию базы\n' "$C_BOLD" "$C_RESET"
     printf '  %s9)%s Восстановить базу из копии\n' "$C_BOLD" "$C_RESET"
     printf '  %s10)%s Удалить панель\n' "$C_BOLD" "$C_RESET"
-    printf '  %s11)%s Зеркало подписки (Firebase) — Device ID без домена панели\n' "$C_BOLD" "$C_RESET"
     printf '  %s0)%s Выход\n\n' "$C_BOLD" "$C_RESET"
     read -r -p "$(printf '%s?%s Выберите пункт: ' "$C_CYAN" "$C_RESET")" choice <"$TTY" || return 0
     case $choice in
@@ -1915,7 +1798,6 @@ menu() {
         run_menu_action cmd_uninstall
         [[ -f $ENV_FILE ]] || return 0
         ;;
-      11) run_menu_action cmd_mirror ;;
       0 | q | exit | "") return 0 ;;
       *) warn "Нет такого пункта" ;;
     esac
@@ -2037,7 +1919,6 @@ usage() {
   admin          создать администратора или сбросить ему пароль
   cert           выпустить SSL-сертификат и включить HTTPS
   backup         сделать резервную копию базы
-  mirror         зеркало подписки на Firebase (Device ID без домена панели)
   restore        восстановить базу из резервной копии
   uninstall      удалить панель
 
@@ -2093,7 +1974,6 @@ main() {
     admin) cmd_admin "${args[@]}" ;;
     cert) cmd_cert "${args[@]}" ;;
     backup) cmd_backup ;;
-    mirror) cmd_mirror ;;
     restore) cmd_restore "${args[@]}" ;;
     uninstall | remove) cmd_uninstall ;;
     node) cmd_node_install "${args[@]}" ;;

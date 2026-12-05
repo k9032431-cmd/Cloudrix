@@ -146,7 +146,7 @@ export default function BrandingCard() {
             <Toggle checked={form.strict_hwid} onChange={(v) => setForm({ ...form, strict_hwid: v })} label={t('br.strictHwid')} />
             <p className="hint -mt-1 pl-12">{t('br.strictHwidHint')}</p>
             <Field label={t('br.mirrorUrl')} hint={t('br.mirrorUrlHint')}>
-              <Input value={form.mirror_url ?? ''} onChange={(e) => setForm({ ...form, mirror_url: e.target.value.trim() })} placeholder="https://my-project.firebaseapp.com" />
+              <Input value={form.mirror_url ?? ''} onChange={(e) => setForm({ ...form, mirror_url: e.target.value.trim() })} placeholder="https://sub.example.com" />
             </Field>
             {form.mirror_url && form.mirror_secret && (
               <Field label={t('br.mirrorSecret')} hint={t('br.mirrorSecretHint')}>

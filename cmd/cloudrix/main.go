@@ -213,7 +213,7 @@ func runCommand(cfg config.Config, args []string) error {
 		// `cloudrix mirror URL` sets the subscription mirror and prints its
 		// secret; `cloudrix mirror off` removes it. Restart the panel after.
 		if len(args) != 2 {
-			return errors.New("usage: cloudrix mirror https://PROJECT.firebaseapp.com | off")
+			return errors.New("usage: cloudrix mirror https://MIRROR-DOMAIN | off")
 		}
 		url := args[1]
 		if url == "off" {

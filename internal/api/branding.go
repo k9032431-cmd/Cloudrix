@@ -39,7 +39,7 @@ type branding struct {
 	// to users with a device limit. Off, they get keys and are listed by
 	// app name; only Happ-style devices count against the limit.
 	StrictHWID bool `json:"strict_hwid"`
-	// MirrorURL is a proxy on another domain (Firebase Hosting, …) that
+	// MirrorURL is a proxy on another domain (e.g. on a node) that
 	// forwards subscription requests here with their headers, so device
 	// IDs work where the panel's domain is blocked. The proxy proves itself
 	// with MirrorSecret to pass on the user's real IP.
