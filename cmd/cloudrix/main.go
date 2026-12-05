@@ -209,8 +209,30 @@ func runCommand(cfg config.Config, args []string) error {
 		fmt.Println("backup written:", args[1])
 		return nil
 	}
+	if args[0] == "mirror" {
+		// `cloudrix mirror URL` sets the subscription mirror and prints its
+		// secret; `cloudrix mirror off` removes it. Restart the panel after.
+		if len(args) != 2 {
+			return errors.New("usage: cloudrix mirror https://PROJECT.firebaseapp.com | off")
+		}
+		url := args[1]
+		if url == "off" {
+			url = ""
+		}
+		st, err := store.Open(cfg.DatabasePath)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		secret, err := api.SetMirror(context.Background(), st, url)
+		if err != nil {
+			return err
+		}
+		fmt.Println(secret)
+		return nil
+	}
 	if len(args) < 2 || args[0] != "admin" || (args[1] != "create" && args[1] != "passwd") {
-		return fmt.Errorf("unknown command %q (use: admin create -u NAME, admin passwd -u NAME, backup FILE, node run, version)", strings.Join(args, " "))
+		return fmt.Errorf("unknown command %q (use: admin create -u NAME, admin passwd -u NAME, backup FILE, mirror URL|off, node run, version)", strings.Join(args, " "))
 	}
 	fs := flag.NewFlagSet("admin "+args[1], flag.ExitOnError)
 	username := fs.String("u", "", "username")

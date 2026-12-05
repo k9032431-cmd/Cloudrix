@@ -656,3 +656,41 @@ func TestSubscriptionMirror(t *testing.T) {
 		t.Fatalf("forged IP accepted: %q", got)
 	}
 }
+
+func TestSetMirrorKeepsSettings(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if err := st.SetSetting(ctx, brandingKey, `{"title":"My VPN","update_hours":6,"happ_only":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetMirror(ctx, st, "http://x"); err == nil {
+		t.Fatal("http mirror accepted")
+	}
+	s1, err := SetMirror(ctx, st, "https://p.firebaseapp.com/")
+	if err != nil || len(s1) < 16 {
+		t.Fatal(s1, err)
+	}
+	s2, _ := SetMirror(ctx, st, "https://q.firebaseapp.com")
+	if s2 != s1 {
+		t.Fatal("secret changed")
+	}
+	raw, _ := st.GetSetting(ctx, brandingKey)
+	var b branding
+	_ = json.Unmarshal([]byte(raw), &b)
+	if b.Title != "My VPN" || b.UpdateHours != 6 || !b.HappOnly || b.MirrorURL != "https://q.firebaseapp.com" || b.MirrorSecret != s1 {
+		t.Fatalf("settings = %+v", b)
+	}
+	if _, err := SetMirror(ctx, st, ""); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = st.GetSetting(ctx, brandingKey)
+	b = branding{}
+	_ = json.Unmarshal([]byte(raw), &b)
+	if b.MirrorURL != "" || b.MirrorSecret != "" || b.Title != "My VPN" {
+		t.Fatalf("after off = %+v", b)
+	}
+}
