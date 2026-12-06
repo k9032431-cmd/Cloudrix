@@ -1,6 +1,7 @@
 package sub
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -25,5 +26,28 @@ func TestHysteriaWithGoogleSNI(t *testing.T) {
 		if !strings.Contains(l, want) {
 			t.Errorf("link lacks %s: %s", want, l)
 		}
+	}
+}
+
+// Salamander goes in "obfs" for sing-box apps and in "fm" for Xray 26 apps
+// (Happ), which read only finalmask.
+func TestHysteriaSalamanderLink(t *testing.T) {
+	in := &model.Inbound{ID: 1, Tag: "hy2", Protocol: model.ProtoHysteria2, Port: 50010, CoreID: 1, Enabled: true,
+		Settings: model.InboundSettings{Obfs: "salamander", ObfsPassword: "p4ss"},
+		Hosts: []model.Host{{ID: 1, Enabled: true, HostSettings: model.HostSettings{
+			Remark: "DE", Address: []string{"5.75.180.135"}, SNI: []string{"www.bing.com"}}}}}
+	nodes := map[int64]*model.Node{1: {ID: 1, CoreID: 1, Address: "5.75.180.135", CertSHA256: strings.Repeat("ab", 32)}}
+	eps := Resolve(testUser(), []*model.Inbound{in}, nil, nodes, "h")
+	l := Link(testUser(), eps[0])
+	u, err := url.Parse(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("security") != "tls" || q.Get("sni") != "www.bing.com" || q.Get("obfs") != "salamander" || q.Get("obfs-password") != "p4ss" {
+		t.Fatalf("link: %s", l)
+	}
+	if want := `{"udp":[{"settings":{"password":"p4ss"},"type":"salamander"}]}`; q.Get("fm") != want {
+		t.Fatalf("fm = %s, want %s", q.Get("fm"), want)
 	}
 }

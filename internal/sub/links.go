@@ -86,10 +86,20 @@ func Link(u *model.User, ep Endpoint) string {
 
 	case model.ProtoHysteria2:
 		q := url.Values{}
+		q.Set("security", "tls")
 		setNonEmpty(q, "sni", s.SNI)
 		if s.Obfs != "" {
+			// "obfs" for sing-box apps (Hiddify, Karing…), "fm" (finalmask)
+			// for Xray 26 apps such as Happ, which ignore "obfs" and would
+			// send plain QUIC to a server that waits for salamander
 			q.Set("obfs", s.Obfs)
 			q.Set("obfs-password", s.ObfsPassword)
+			if s.Obfs == "salamander" {
+				fm := map[string]any{"udp": []map[string]any{{"type": "salamander", "settings": map[string]any{"password": s.ObfsPassword}}}}
+				if b, err := json.Marshal(fm); err == nil {
+					q.Set("fm", string(b))
+				}
+			}
 		}
 		if s.AllowInsecure {
 			q.Set("insecure", "1")
