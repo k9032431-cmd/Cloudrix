@@ -1084,6 +1084,63 @@ cmd_backup() {
   ok "Резервная копия: $BACKUP_FILE"
 }
 
+# db_holders печатает процессы (кроме панели), которые держат базу открытой.
+db_holders() {
+  local fd target pid
+  for fd in /proc/[0-9]*/fd/*; do
+    target=$(readlink "$fd" 2>/dev/null) || continue
+    [[ $target == "$DATA_DIR/cloudrix.db"* ]] || continue
+    pid=${fd#/proc/}; pid=${pid%%/*}
+    echo "$pid"
+  done | sort -u
+}
+
+# cmd_db_fix переносит журнал базы (cloudrix.db-wal) в саму базу и обнуляет его.
+# Журнал растёт без конца, если базу держит открытой зависший процесс, и может
+# занять весь диск — тогда любое изменение в панели даёт «internal error».
+cmd_db_fix() {
+  require_root
+  load_env
+  local db="$DATA_DIR/cloudrix.db" pids pid file free_mb
+  [[ -f $db ]] || die "База не найдена: $db"
+  info "Журнал базы сейчас: $(du -h "$db-wal" 2>/dev/null | cut -f1 || echo 0)"
+  info "Останавливаю панель…"
+  systemctl stop "$SERVICE" 2>/dev/null || true
+  sleep 1
+  pids=$(db_holders)
+  if [[ -n $pids ]]; then
+    warn "Базу держат открытой эти процессы:"
+    for pid in $pids; do printf '    %s  %s\n' "$pid" "$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)"; done
+    if ((ASSUME_YES)) || ask_yes_no "Завершить их?" y; then
+      kill $pids 2>/dev/null || true
+      sleep 2
+      kill -9 $pids 2>/dev/null || true
+    fi
+  fi
+  free_mb=$(df -Pm "$DATA_DIR" | awk 'NR==2 {print $4}')
+  if ((free_mb < 200)); then
+    info "Свободно ${free_mb} МБ — чищу системные логи и кэш пакетов…"
+    journalctl --vacuum-size=50M >/dev/null 2>&1 || true
+    apt-get clean >/dev/null 2>&1 || true
+    free_mb=$(df -Pm "$DATA_DIR" | awk 'NR==2 {print $4}')
+    ((free_mb >= 50)) || warn "Свободно всего ${free_mb} МБ. Если дальше будет ошибка — удалите старые файлы в $BACKUP_DIR (не трогайте $DATA_DIR)."
+  fi
+  mkdir -p "$BACKUP_DIR"
+  chown "$SERVICE_USER:$SERVICE_USER" "$BACKUP_DIR"
+  file="$BACKUP_DIR/cloudrix-$(date +%Y%m%d-%H%M%S)-dbfix.db"
+  # Копия через сам Cloudrix: он читает базу вместе с журналом, а при закрытии
+  # SQLite переносит журнал в базу и удаляет его.
+  if run_as_service "$BIN" backup "$file"; then
+    ok "Копия базы: $file ($(du -h "$file" | cut -f1))"
+  else
+    systemctl start "$SERVICE" 2>/dev/null || true
+    die "Не получилось прочитать базу. Журнал НЕ удаляйте — пришлите вывод этой команды."
+  fi
+  info "Журнал базы теперь: $(du -h "$db-wal" 2>/dev/null | cut -f1 || echo 0)"
+  systemctl start "$SERVICE" && ok "Панель запущена"
+  df -h "$DATA_DIR" | tail -n 1
+}
+
 cmd_restore() {
   require_root
   load_env
@@ -1920,6 +1977,7 @@ usage() {
   cert           выпустить SSL-сертификат и включить HTTPS
   backup         сделать резервную копию базы
   restore        восстановить базу из резервной копии
+  db-fix         обнулить разросшийся журнал базы (диск заполнен, «internal error»)
   uninstall      удалить панель
 
   node --panel URL --node-id N --secret KEY
@@ -1975,6 +2033,7 @@ main() {
     cert) cmd_cert "${args[@]}" ;;
     backup) cmd_backup ;;
     restore) cmd_restore "${args[@]}" ;;
+    db-fix) cmd_db_fix ;;
     uninstall | remove) cmd_uninstall ;;
     node) cmd_node_install "${args[@]}" ;;
     node-update) cmd_node_update ;;

@@ -339,7 +339,11 @@ func (s *Server) checkpoint(ctx context.Context) {
 	case err != nil:
 		s.log.Warn("database checkpoint", "err", err)
 	case busy && size > 256<<20:
-		s.log.Warn("database log cannot be emptied: another process keeps the database open (check: fuser -v "+s.cfg.DatabasePath+")", "wal_mb", size>>20)
+		holders := strings.Join(dbHolders(s.cfg.DatabasePath), "; ")
+		if holders == "" {
+			holders = "unknown (check: fuser -v " + s.cfg.DatabasePath + "*)"
+		}
+		s.log.Error("DATABASE LOG CANNOT BE EMPTIED and will fill the disk: another process keeps the database open; stop it", "wal_mb", size>>20, "processes", holders)
 	}
 }
 
