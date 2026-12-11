@@ -341,6 +341,14 @@ func (s *Server) checkpoint(ctx context.Context) {
 	case busy && size > 256<<20:
 		holders := strings.Join(dbHolders(s.cfg.DatabasePath), "; ")
 		if holders == "" {
+			// No other process is seen holding the database, so the stale
+			// snapshot is most likely our own: a restart drops it, and the
+			// log is emptied on the next checkpoint. At most once an hour,
+			// in case a process we may not look into holds it after all.
+			if size > 1<<30 && time.Since(s.started) > time.Hour {
+				s.log.Error("database log cannot be emptied and no other process holds the database: restarting the panel to release it", "wal_mb", size>>20)
+				os.Exit(1) // systemd restarts the service
+			}
 			holders = "unknown (check: fuser -v " + s.cfg.DatabasePath + "*)"
 		}
 		s.log.Error("DATABASE LOG CANNOT BE EMPTIED and will fill the disk: another process keeps the database open; stop it", "wal_mb", size>>20, "processes", holders)
