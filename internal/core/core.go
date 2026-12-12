@@ -162,6 +162,11 @@ func xrayInbound(in *model.Inbound, users []*model.User) (map[string]any, error)
 		settings["clients"] = clients
 		addFallbacks(settings, s)
 	case model.ProtoShadowsocks:
+		// ss:// links carry no transport or TLS, so the server must not
+		// expect any: an inbound switched over from another protocol keeps
+		// its hidden network and security, and clients then connect (the
+		// ping works) but no data gets through
+		s.Network, s.HeaderType, s.Security = "tcp", "", "none"
 		method := sub.SSMethod(s)
 		for _, u := range users {
 			c := map[string]any{"password": sub.SSUserKey(method, u.Credentials.Password), "email": Email(u)}
