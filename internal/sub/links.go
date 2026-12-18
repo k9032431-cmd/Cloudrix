@@ -57,7 +57,7 @@ func Link(u *model.User, ep Endpoint) string {
 	case model.ProtoVLESS:
 		q := transportQuery(s)
 		pinCert(q, ep)
-		q.Set("encryption", "none")
+		q.Set("encryption", orDefault(s.VLESSEncryption, "none"))
 		if s.Flow != "" && network(s) == "tcp" && s.Security != "none" && s.Security != "" {
 			q.Set("flow", s.Flow)
 		}

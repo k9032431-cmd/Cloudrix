@@ -52,6 +52,9 @@ func clashProxy(u *model.User, ep Endpoint) map[string]any {
 
 	switch in.Protocol {
 	case model.ProtoVLESS:
+		if s.VLESSEncryption != "" {
+			return nil // Mihomo does not speak this VLESS Encryption
+		}
 		px["type"] = "vless"
 		px["uuid"] = c.UUID
 		if s.Flow != "" && network(s) == "tcp" && (s.Security == "tls" || s.Security == "reality") {

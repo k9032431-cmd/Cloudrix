@@ -148,7 +148,7 @@ func xrayInbound(in *model.Inbound, users []*model.User) (map[string]any, error)
 			clients = append(clients, c)
 		}
 		settings["clients"] = clients
-		settings["decryption"] = "none"
+		settings["decryption"] = orDefault(s.VLESSDecryption, "none")
 		addFallbacks(settings, s)
 	case model.ProtoVMess:
 		for _, u := range users {

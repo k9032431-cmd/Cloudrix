@@ -68,8 +68,8 @@ func singboxOutbound(u *model.User, ep Endpoint) map[string]any {
 
 	switch in.Protocol {
 	case model.ProtoVLESS:
-		if network(s) == "xhttp" {
-			return nil // sing-box has no xhttp transport
+		if network(s) == "xhttp" || s.VLESSEncryption != "" {
+			return nil // sing-box has no xhttp transport and no VLESS Encryption
 		}
 		ob["type"] = "vless"
 		ob["uuid"] = c.UUID

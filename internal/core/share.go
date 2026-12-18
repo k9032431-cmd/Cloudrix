@@ -64,6 +64,7 @@ func AdoptServer(dst, src *model.Inbound) bool {
 	d.Security, d.ALPN, d.CertFile, d.KeyFile, d.AllowInsecure = s.Security, slices.Clone(s.ALPN), s.CertFile, s.KeyFile, s.AllowInsecure
 	d.RealityDest, d.RealityPrivateKey, d.RealityPublicKey = s.RealityDest, s.RealityPrivateKey, s.RealityPublicKey
 	d.Flow, d.SSMethod, d.SSServerKey = s.Flow, s.SSMethod, s.SSServerKey
+	d.VLESSDecryption, d.VLESSEncryption = s.VLESSDecryption, s.VLESSEncryption
 	d.Obfs, d.ObfsPassword, d.UpMbps, d.DownMbps, d.Masquerade, d.UDPTimeout = s.Obfs, s.ObfsPassword, s.UpMbps, s.DownMbps, s.Masquerade, s.UDPTimeout
 	d.ExitNodeID = nil
 	if s.ExitNodeID != nil {

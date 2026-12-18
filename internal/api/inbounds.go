@@ -85,6 +85,12 @@ func validateInbound(in *model.Inbound) error {
 		if s.WGPrivateKey == "" || s.WGPublicKey == "" {
 			return errors.New("wireguard requires a server key pair")
 		}
+	case model.ProtoVLESS:
+		const enc = "mlkem768x25519plus."
+		if (s.VLESSDecryption == "") != (s.VLESSEncryption == "") ||
+			(s.VLESSDecryption != "" && (!strings.HasPrefix(s.VLESSDecryption, enc) || !strings.HasPrefix(s.VLESSEncryption, enc))) {
+			return errors.New("VLESS Encryption needs both the server decryption and the client encryption (mlkem768x25519plus…), or neither")
+		}
 	case model.ProtoShadowsocks:
 		if strings.HasPrefix(s.SSMethod, "2022-") && s.SSServerKey == "" {
 			return errors.New("shadowsocks 2022 requires ss_server_key")
@@ -432,6 +438,17 @@ func (s *Server) handleRealityKeys(w http.ResponseWriter, _ *http.Request) {
 	priv, pub := auth.X25519KeyPair(base64.RawURLEncoding)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"private_key": priv, "public_key": pub, "short_ids": []string{auth.RandomHex(8), auth.RandomHex(4)},
+	})
+}
+
+// handleVLESSEncKeys returns a VLESS Encryption pair with X25519
+// authentication, as "xray vlessenc" makes it: the server keeps the private
+// key, clients get the public one.
+func (s *Server) handleVLESSEncKeys(w http.ResponseWriter, _ *http.Request) {
+	priv, pub := auth.X25519KeyPair(base64.RawURLEncoding)
+	writeJSON(w, http.StatusOK, map[string]string{
+		"decryption": "mlkem768x25519plus.native.600s." + priv,
+		"encryption": "mlkem768x25519plus.native.0rtt." + pub,
 	})
 }
 

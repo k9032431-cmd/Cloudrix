@@ -93,6 +93,8 @@ export interface InboundSettings {
   reality_short_ids?: string[]
   reality_spider_x?: string
   flow?: string
+  vless_decryption?: string
+  vless_encryption?: string
   ss_method?: string
   ss_server_key?: string
   obfs?: string

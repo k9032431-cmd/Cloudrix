@@ -252,6 +252,10 @@ type InboundSettings struct {
 
 	// protocol specific
 	Flow           string `json:"flow,omitempty"`               // vless: xtls-rprx-vision
+	// VLESS Encryption (mlkem768x25519plus): the server's "decryption" and
+	// the matching client "encryption"; empty means none
+	VLESSDecryption string `json:"vless_decryption,omitempty"`
+	VLESSEncryption string `json:"vless_encryption,omitempty"`
 	SSMethod       string `json:"ss_method,omitempty"`          // shadowsocks
 	SSServerKey    string `json:"ss_server_key,omitempty"`      // shadowsocks 2022 server PSK (base64)
 	Obfs           string `json:"obfs,omitempty"`               // hysteria2: salamander

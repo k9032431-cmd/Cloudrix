@@ -375,6 +375,10 @@ function InboundForm({
     const k = await post<{ private_key: string; public_key: string; short_ids: string[] }>('/api/tools/reality-keys')
     setS({ reality_private_key: k.private_key, reality_public_key: k.public_key, reality_short_ids: k.short_ids })
   }
+  const genVLESSEnc = async () => {
+    const k = await post<{ decryption: string; encryption: string }>('/api/tools/vless-enc-keys')
+    setS({ vless_decryption: k.decryption, vless_encryption: k.encryption })
+  }
   const genWG = async () => {
     const k = await post<{ private_key: string; public_key: string }>('/api/tools/wireguard-keys')
     setS({ wg_private_key: k.private_key, wg_public_key: k.public_key })
@@ -732,6 +736,37 @@ function InboundForm({
                   <option>xtls-rprx-vision</option>
                 </Select>
               </Field>
+            )}
+            {ib.protocol === 'vless' && (
+              <>
+                <Field label="VLESS Encryption: decryption (server)">
+                  <Input
+                    value={s.vless_decryption ?? ''}
+                    onChange={(e) => setS({ vless_decryption: e.target.value })}
+                    placeholder="none"
+                    className="font-mono text-xs"
+                  />
+                </Field>
+                <Field label="VLESS Encryption: encryption (client)">
+                  <Input
+                    value={s.vless_encryption ?? ''}
+                    onChange={(e) => setS({ vless_encryption: e.target.value })}
+                    placeholder="none"
+                    className="font-mono text-xs"
+                  />
+                </Field>
+                <div className="flex items-end gap-2">
+                  <Button type="button" variant="secondary" onClick={genVLESSEnc}>
+                    <Wand2 className="h-4 w-4" />
+                    {t('common.generate')}
+                  </Button>
+                  {(s.vless_decryption || s.vless_encryption) && (
+                    <Button type="button" variant="ghost" onClick={() => setS({ vless_decryption: '', vless_encryption: '' })}>
+                      none
+                    </Button>
+                  )}
+                </div>
+              </>
             )}
           </Section>
         )}
