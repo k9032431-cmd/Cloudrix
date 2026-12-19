@@ -67,6 +67,15 @@ func (s *Store) DeleteAdmin(ctx context.Context, id int64) error {
 	return affected(res, err)
 }
 
+// MoveUsers gives every user of one admin to another.
+func (s *Store) MoveUsers(ctx context.Context, from, to int64) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET admin_id = ? WHERE admin_id = ?`, to, from)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (s *Store) GetAdmin(ctx context.Context, id int64) (*model.Admin, error) {
 	return scanAdmin(s.db.QueryRowContext(ctx, `SELECT `+adminCols+` FROM admins WHERE id = ?`, id))
 }

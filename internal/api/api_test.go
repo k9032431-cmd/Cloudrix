@@ -694,3 +694,31 @@ func TestSetMirrorKeepsSettings(t *testing.T) {
 		t.Fatalf("after off = %+v", b)
 	}
 }
+
+func TestDeleteAdminWithUsers(t *testing.T) {
+	e := newEnv(t)
+	root := e.login("root", "supersecret")
+	var a, b model.Admin
+	e.do("POST", "/api/admins", root, adminInput{Username: "dealer", Password: "dealerpass1", Role: model.RoleAdmin}, &a)
+	e.do("POST", "/api/admins", root, adminInput{Username: "dealer2", Password: "dealerpass2", Role: model.RoleAdmin}, &b)
+	var u1, u2 model.User
+	e.do("POST", "/api/users", e.login("dealer", "dealerpass1"), userInput{Username: "d_user"}, &u1)
+	e.do("POST", "/api/users", e.login("dealer2", "dealerpass2"), userInput{Username: "d2_user"}, &u2)
+
+	if resp := e.do("DELETE", "/api/admins/"+itoa(a.ID), root, nil, nil); resp.StatusCode != 409 {
+		t.Fatalf("admin with users deleted without a choice: %d", resp.StatusCode)
+	}
+	if resp := e.do("DELETE", "/api/admins/"+itoa(a.ID)+"?users=move", root, nil, nil); resp.StatusCode != 204 {
+		t.Fatalf("move: %d", resp.StatusCode)
+	}
+	var moved model.User
+	if resp := e.do("GET", "/api/users/"+itoa(u1.ID), root, nil, &moved); resp.StatusCode != 200 || moved.AdminID == a.ID {
+		t.Fatalf("user not moved: %d, admin %d", resp.StatusCode, moved.AdminID)
+	}
+	if resp := e.do("DELETE", "/api/admins/"+itoa(b.ID)+"?users=delete", root, nil, nil); resp.StatusCode != 204 {
+		t.Fatalf("delete with users: %d", resp.StatusCode)
+	}
+	if resp := e.do("GET", "/api/users/"+itoa(u2.ID), root, nil, nil); resp.StatusCode != 404 {
+		t.Fatalf("user of the deleted admin still there: %d", resp.StatusCode)
+	}
+}

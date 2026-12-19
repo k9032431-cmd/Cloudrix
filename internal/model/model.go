@@ -251,23 +251,23 @@ type InboundSettings struct {
 	RealitySpiderX     string   `json:"reality_spider_x,omitempty"`
 
 	// protocol specific
-	Flow           string `json:"flow,omitempty"`               // vless: xtls-rprx-vision
+	Flow string `json:"flow,omitempty"` // vless: xtls-rprx-vision
 	// VLESS Encryption (mlkem768x25519plus): the server's "decryption" and
 	// the matching client "encryption"; empty means none
 	VLESSDecryption string `json:"vless_decryption,omitempty"`
 	VLESSEncryption string `json:"vless_encryption,omitempty"`
-	SSMethod       string `json:"ss_method,omitempty"`          // shadowsocks
-	SSServerKey    string `json:"ss_server_key,omitempty"`      // shadowsocks 2022 server PSK (base64)
-	Obfs           string `json:"obfs,omitempty"`               // hysteria2: salamander
-	ObfsPassword   string `json:"obfs_password,omitempty"`      // hysteria2
-	UpMbps         int    `json:"up_mbps,omitempty"`            // hysteria2
-	DownMbps       int    `json:"down_mbps,omitempty"`          // hysteria2
-	CongestionCtrl string `json:"congestion_control,omitempty"` // tuic: bbr | cubic | new_reno
-	WGPrivateKey   string `json:"wg_private_key,omitempty"`     // wireguard server key
-	WGPublicKey    string `json:"wg_public_key,omitempty"`
-	WGNetwork      string `json:"wg_network,omitempty"` // e.g. 10.8.0.0/24
-	WGDNS          string `json:"wg_dns,omitempty"`
-	MTU            int    `json:"mtu,omitempty"`
+	SSMethod        string `json:"ss_method,omitempty"`          // shadowsocks
+	SSServerKey     string `json:"ss_server_key,omitempty"`      // shadowsocks 2022 server PSK (base64)
+	Obfs            string `json:"obfs,omitempty"`               // hysteria2: salamander
+	ObfsPassword    string `json:"obfs_password,omitempty"`      // hysteria2
+	UpMbps          int    `json:"up_mbps,omitempty"`            // hysteria2
+	DownMbps        int    `json:"down_mbps,omitempty"`          // hysteria2
+	CongestionCtrl  string `json:"congestion_control,omitempty"` // tuic: bbr | cubic | new_reno
+	WGPrivateKey    string `json:"wg_private_key,omitempty"`     // wireguard server key
+	WGPublicKey     string `json:"wg_public_key,omitempty"`
+	WGNetwork       string `json:"wg_network,omitempty"` // e.g. 10.8.0.0/24
+	WGDNS           string `json:"wg_dns,omitempty"`
+	MTU             int    `json:"mtu,omitempty"`
 
 	// The rest follows the PasarGuard inbound editor (Xray / sing-box
 	// fields); empty values keep the core defaults.

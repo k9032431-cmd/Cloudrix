@@ -136,22 +136,106 @@ export default function Admins() {
           }}
         />
       )}
-      <Confirm
-        open={!!deleting}
-        onClose={() => setDeleting(null)}
-        title={t('common.delete')}
-        message={t('common.confirmDelete', { name: deleting?.username ?? '' })}
-        onConfirm={async () => {
-          setDelError(null)
-          try {
-            await del(`/api/admins/${deleting!.id}`)
-          } catch (e) {
-            setDelError((e as Error).message)
-          }
-          reload()
-        }}
-      />
+      {deleting && deleting.users_count > 0 ? (
+        <DeleteWithUsers
+          admin={deleting}
+          others={(data ?? []).filter((x) => x.id !== deleting.id)}
+          meId={me?.id}
+          onClose={() => setDeleting(null)}
+          onDone={(err) => {
+            setDelError(err)
+            setDeleting(null)
+            reload()
+          }}
+        />
+      ) : (
+        <Confirm
+          open={!!deleting}
+          onClose={() => setDeleting(null)}
+          title={t('common.delete')}
+          message={t('common.confirmDelete', { name: deleting?.username ?? '' })}
+          onConfirm={async () => {
+            setDelError(null)
+            try {
+              await del(`/api/admins/${deleting!.id}`)
+            } catch (e) {
+              setDelError((e as Error).message)
+            }
+            reload()
+          }}
+        />
+      )}
     </>
+  )
+}
+
+// DeleteWithUsers asks what happens to the users of an admin being deleted:
+// they go to another admin or are deleted with it.
+function DeleteWithUsers({
+  admin,
+  others,
+  meId,
+  onClose,
+  onDone,
+}: {
+  admin: Admin
+  others: Admin[]
+  meId?: number
+  onClose: () => void
+  onDone: (err: string | null) => void
+}) {
+  const { t } = useI18n()
+  const [mode, setMode] = useState<'move' | 'delete'>('move')
+  const [to, setTo] = useState<number>(meId && others.some((o) => o.id === meId) ? meId : (others[0]?.id ?? 0))
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      await del(`/api/admins/${admin.id}?users=${mode}${mode === 'move' ? `&to=${to}` : ''}`)
+      onDone(null)
+    } catch (e) {
+      onDone((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('common.delete')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" loading={busy} onClick={run} disabled={mode === 'move' && !to}>
+            {t('common.delete')}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <p>{t('admins.deleteHasUsers', { name: admin.username, n: String(admin.users_count) })}</p>
+        <label className="flex items-center gap-2">
+          <input type="radio" checked={mode === 'move'} onChange={() => setMode('move')} />
+          {t('admins.deleteMove')}
+        </label>
+        {mode === 'move' && (
+          <Select value={String(to)} onChange={(e) => setTo(Number(e.target.value))}>
+            {others.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.username}
+              </option>
+            ))}
+          </Select>
+        )}
+        <label className="flex items-center gap-2">
+          <input type="radio" checked={mode === 'delete'} onChange={() => setMode('delete')} />
+          <span className="text-destructive">{t('admins.deleteUsersToo', { n: String(admin.users_count) })}</span>
+        </label>
+      </div>
+    </Modal>
   )
 }
 

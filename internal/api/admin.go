@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -145,11 +146,63 @@ func (s *Server) handleDeleteAdmin(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, err)
 		return
 	}
-	if err := s.store.DeleteAdmin(r.Context(), id); err != nil {
-		s.writeStoreError(w, err) // conflict: admin still owns users
+	// the admin's users: ?users=move&to=ID gives them to another admin
+	// (the one deleting by default), ?users=delete removes them too
+	owned, total, err := s.store.ListUsers(r.Context(), store.UserFilter{AdminID: &id, Limit: 500})
+	if err != nil {
+		s.writeStoreError(w, err)
 		return
 	}
-	s.audit(r, "admin.delete", a.Username, "")
+	detail := ""
+	if total > 0 {
+		switch r.URL.Query().Get("users") {
+		case "move":
+			to := adminFrom(r.Context()).ID
+			if v := r.URL.Query().Get("to"); v != "" {
+				n, err := strconv.ParseInt(v, 10, 64)
+				if err != nil || n == id {
+					writeError(w, http.StatusBadRequest, "pick another admin to take the users")
+					return
+				}
+				to = n
+			}
+			target, err := s.store.GetAdmin(r.Context(), to)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "the admin to take the users does not exist")
+				return
+			}
+			if _, err := s.store.MoveUsers(r.Context(), id, to); err != nil {
+				s.writeStoreError(w, err)
+				return
+			}
+			s.usersChanged()
+			detail = fmt.Sprintf("%d users moved to %s", total, target.Username)
+		case "delete":
+			for len(owned) > 0 { // pages of 500 until none is left
+				for _, u := range owned {
+					s.drive.forget(r.Context(), u.ID)
+					if err := s.store.DeleteUser(r.Context(), u.ID); err != nil {
+						s.writeStoreError(w, err)
+						return
+					}
+				}
+				if owned, _, err = s.store.ListUsers(r.Context(), store.UserFilter{AdminID: &id, Limit: 500}); err != nil {
+					s.writeStoreError(w, err)
+					return
+				}
+			}
+			s.usersChanged()
+			detail = fmt.Sprintf("%d users deleted", total)
+		default:
+			writeError(w, http.StatusConflict, fmt.Sprintf("%s still has %d users: move them to another admin or delete them with the admin", a.Username, total))
+			return
+		}
+	}
+	if err := s.store.DeleteAdmin(r.Context(), id); err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	s.audit(r, "admin.delete", a.Username, detail)
 	w.WriteHeader(http.StatusNoContent)
 }
 
