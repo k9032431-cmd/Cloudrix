@@ -124,6 +124,12 @@ export interface InboundSettings {
   xhttp_sc_max_each_post_bytes?: string
   xhttp_sc_max_buffered_posts?: number
   xhttp_sc_stream_up_server_secs?: string
+  xmux_max_concurrency?: string
+  xmux_max_connections?: string
+  xmux_c_max_reuse_times?: string
+  xmux_h_max_request_times?: string
+  xmux_h_max_reusable_secs?: string
+  xmux_h_keep_alive_period?: string
   kcp_mtu?: number
   kcp_tti?: number
   kcp_uplink_capacity?: number

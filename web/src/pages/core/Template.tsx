@@ -26,6 +26,7 @@ const SECRETS = [
 const LOCAL = ['cert_file', 'key_file', 'reality_mldsa65_seed', 'reality_mldsa65_verify'] as const
 
 interface TemplateInbound {
+  warnings?: string[] // from an Xray JSON import
   tag: string
   protocol: Inbound['protocol']
   listen: string
@@ -66,17 +67,23 @@ export function makeTemplate(inbounds: Inbound[], name?: string): string {
   return JSON.stringify(tpl, null, 2)
 }
 
-function parseTemplate(text: string): Template {
+// parseTemplate reads a Cloudrix template, or else asks the panel to read
+// the text as Xray inbound JSON (one inbound, a list or a whole config).
+async function parseTemplate(text: string): Promise<{ tpl: Template; skipped: string[] }> {
   let tpl: Template
   try {
     tpl = JSON.parse(text)
   } catch {
     throw new Error('bad')
   }
-  if (tpl?.cloudrix !== 'inbounds' || !Array.isArray(tpl.inbounds) || tpl.inbounds.some((ib) => !ib?.protocol || !ib?.port)) {
+  if (tpl?.cloudrix !== 'inbounds') {
+    const r = await post<{ inbounds: TemplateInbound[]; skipped: string[] | null }>('/api/tools/xray-inbounds', tpl)
+    return { tpl: { cloudrix: 'inbounds', version: 1, inbounds: r.inbounds }, skipped: r.skipped ?? [] }
+  }
+  if (!Array.isArray(tpl.inbounds) || tpl.inbounds.some((ib) => !ib?.protocol || !ib?.port)) {
     throw new Error('bad')
   }
-  return tpl
+  return { tpl, skipped: [] }
 }
 
 // fresh fills in new secrets where the template asks for them.
@@ -134,6 +141,7 @@ export function ExportDialog({ inbounds, coreName, onClose }: { inbounds: Inboun
 interface Result {
   tag: string
   error?: string
+  warnings?: string[]
 }
 
 // ImportDialog adds a template's inbounds to a core, or to a new core named
@@ -161,10 +169,11 @@ export function ImportDialog({
   const run = async () => {
     setError(null)
     let tpl: Template
+    let skipped: string[]
     try {
-      tpl = parseTemplate(text.trim())
-    } catch {
-      setError(t('tpl.bad'))
+      ;({ tpl, skipped } = await parseTemplate(text.trim()))
+    } catch (e) {
+      setError((e as Error).message === 'bad' ? t('tpl.bad') : (e as Error).message)
       return
     }
     setBusy(true)
@@ -187,7 +196,7 @@ export function ImportDialog({
     }
     const core = target as number
     const taken = new Set(existing.map((ib) => ib.tag))
-    const out: Result[] = []
+    const out: Result[] = skipped.map((why) => ({ tag: t('tpl.importSkipped'), error: why }))
     // new inbounds go to the first group, as the editor does
     const groupIDs = groups.slice(0, 1).map((g) => g.id)
     for (const ib of tpl.inbounds) {
@@ -208,7 +217,7 @@ export function ImportDialog({
           settings,
         })
         taken.add(tag)
-        out.push({ tag })
+        out.push({ tag, warnings: ib.warnings })
       } catch (e) {
         out.push({ tag, error: (e as Error).message })
       }
@@ -241,12 +250,17 @@ export function ImportDialog({
     >
       {results ? (
         <ul className="grid gap-2 text-sm">
-          {results.map((r) => (
-            <li key={r.tag} className="flex items-start gap-2">
+          {results.map((r, i) => (
+            <li key={i} className="flex items-start gap-2">
               {r.error ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" /> : <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />}
               <div className="min-w-0">
                 <div className="break-all font-medium text-foreground">{r.tag}</div>
                 {r.error && <div className="break-words text-xs text-destructive">{r.error}</div>}
+                {r.warnings?.map((w) => (
+                  <div key={w} className="break-words text-xs text-muted-foreground">
+                    {w}
+                  </div>
+                ))}
               </div>
             </li>
           ))}
@@ -255,13 +269,14 @@ export function ImportDialog({
         </ul>
       ) : (
         <>
-          <p className="mb-3 text-sm text-muted-foreground">{t('tpl.importHint')}</p>
+          <p className="mb-2 text-sm text-muted-foreground">{t('tpl.importHint')}</p>
+          <p className="mb-3 text-sm text-muted-foreground">{t('tpl.importXray')}</p>
           <ErrorNote error={error} />
           <textarea
             className="input min-h-[220px] w-full font-mono text-xs"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder='{ "cloudrix": "inbounds", … }'
+            placeholder='{ "cloudrix": "inbounds", … }  /  { "tag": "WEBSOCKET", "port": 8033, "protocol": "vless", … }'
             spellCheck={false}
           />
         </>

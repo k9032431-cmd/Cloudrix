@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"regexp"
@@ -450,6 +451,25 @@ func (s *Server) handleVLESSEncKeys(w http.ResponseWriter, _ *http.Request) {
 		"decryption": "mlkem768x25519plus.native.600s." + priv,
 		"encryption": "mlkem768x25519plus.native.0rtt." + pub,
 	})
+}
+
+// handleXrayInbounds reads inbounds from pasted Xray JSON and returns them
+// in the inbound template shape; the import window then adds them.
+func (s *Server) handleXrayInbounds(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ibs, skipped, err := core.FromXray(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if ibs == nil {
+		ibs = []core.ImportedInbound{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"inbounds": ibs, "skipped": skipped})
 }
 
 func (s *Server) handleWireGuardKeys(w http.ResponseWriter, _ *http.Request) {

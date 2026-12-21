@@ -203,6 +203,9 @@ func transportQuery(s model.InboundSettings) url.Values {
 		if s.XNoGRPCHeader {
 			extra["noGRPCHeader"] = true
 		}
+		if x := XMux(s); x != nil {
+			extra["xmux"] = x
+		}
 		if len(extra) > 0 {
 			if b, err := json.Marshal(extra); err == nil {
 				q.Set("extra", string(b))
@@ -303,4 +306,29 @@ func KCPMask(s model.InboundSettings) map[string]any {
 		udp = append(udp, map[string]any{"type": "mkcp-legacy"})
 	}
 	return map[string]any{"udp": udp}
+}
+
+// XMux is xhttp's client connection reuse, or nil when none is set. A plain
+// number goes out as a number, a range such as 16-32 as a string.
+func XMux(s model.InboundSettings) map[string]any {
+	x := map[string]any{}
+	for k, v := range map[string]string{
+		"maxConcurrency": s.XMuxMaxConcurrency, "maxConnections": s.XMuxMaxConnections,
+		"cMaxReuseTimes": s.XMuxCMaxReuseTimes, "hMaxRequestTimes": s.XMuxHMaxRequestTimes,
+		"hMaxReusableSecs": s.XMuxHMaxReusableSecs, "hKeepAlivePeriod": s.XMuxHKeepAlivePeriod,
+	} {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if n, err := strconv.Atoi(v); err == nil {
+			x[k] = n
+		} else {
+			x[k] = v
+		}
+	}
+	if len(x) == 0 {
+		return nil
+	}
+	return x
 }

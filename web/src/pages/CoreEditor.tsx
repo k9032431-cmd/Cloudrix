@@ -727,6 +727,21 @@ function InboundForm({
                 <div className="flex items-end pb-2">
                   <Toggle checked={!!s.xhttp_no_grpc_header} onChange={(v) => setS({ xhttp_no_grpc_header: v })} label="noGRPCHeader" />
                 </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">{t('editor.xmuxHint')}</p>
+                {(
+                  [
+                    ['xmux_max_concurrency', 'xmux maxConcurrency', '16-32'],
+                    ['xmux_max_connections', 'xmux maxConnections', ''],
+                    ['xmux_c_max_reuse_times', 'xmux cMaxReuseTimes', ''],
+                    ['xmux_h_max_request_times', 'xmux hMaxRequestTimes', '600-900'],
+                    ['xmux_h_max_reusable_secs', 'xmux hMaxReusableSecs', '1800-3000'],
+                    ['xmux_h_keep_alive_period', 'xmux hKeepAlivePeriod', '30'],
+                  ] as const
+                ).map(([k, label, ph]) => (
+                  <Field key={k} label={label}>
+                    <Input value={s[k] ?? ''} onChange={(e) => setS({ [k]: e.target.value })} placeholder={ph} />
+                  </Field>
+                ))}
               </More>
             )}
             {ib.protocol === 'vless' && (s.network || 'tcp') === 'tcp' && (

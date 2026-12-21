@@ -177,6 +177,7 @@ func (s *Server) Handler() http.Handler {
 
 				r.Post("/tools/reality-keys", s.handleRealityKeys)
 				r.Post("/tools/vless-enc-keys", s.handleVLESSEncKeys)
+				r.Post("/tools/xray-inbounds", s.handleXrayInbounds)
 				r.Post("/tools/wireguard-keys", s.handleWireGuardKeys)
 				r.Post("/tools/random", s.handleRandom)
 			})

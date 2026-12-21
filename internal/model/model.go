@@ -294,6 +294,14 @@ type InboundSettings struct {
 	XScMaxEachPostBytes  string `json:"xhttp_sc_max_each_post_bytes,omitempty"`
 	XScMaxBufferedPosts  int    `json:"xhttp_sc_max_buffered_posts,omitempty"`
 	XScStreamUpServerSec string `json:"xhttp_sc_stream_up_server_secs,omitempty"`
+	// xhttp client connection reuse (xmux); a number or a range such as
+	// 16-32. Sent to clients in the link's extra only.
+	XMuxMaxConcurrency   string `json:"xmux_max_concurrency,omitempty"`
+	XMuxMaxConnections   string `json:"xmux_max_connections,omitempty"`
+	XMuxCMaxReuseTimes   string `json:"xmux_c_max_reuse_times,omitempty"`
+	XMuxHMaxRequestTimes string `json:"xmux_h_max_request_times,omitempty"`
+	XMuxHMaxReusableSecs string `json:"xmux_h_max_reusable_secs,omitempty"`
+	XMuxHKeepAlivePeriod string `json:"xmux_h_keep_alive_period,omitempty"`
 	KCPMTU               int    `json:"kcp_mtu,omitempty"`
 	KCPTTI               int    `json:"kcp_tti,omitempty"`
 	KCPUplink            int    `json:"kcp_uplink_capacity,omitempty"`
