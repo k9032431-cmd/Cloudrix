@@ -114,8 +114,8 @@ func TestQuickCascade(t *testing.T) {
 
 	// the user of the first group gets a key per kind and entry
 	groups, _ := e.st.ListGroups(ctx)
-	e.do("POST", "/api/users", root, userInput{Username: "u1", GroupIDs: []int64{groups[0].ID}}, nil)
-	u, err := e.st.GetUserByUsername(ctx, "u1")
+	e.do("POST", "/api/users", root, userInput{Username: "alice", GroupIDs: []int64{groups[0].ID}}, nil)
+	u, err := e.st.GetUserByUsername(ctx, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
