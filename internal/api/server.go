@@ -137,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 				r.Put("/hosts/{id}", s.handleUpdateHost)
 				r.Delete("/hosts/{id}", s.handleDeleteHost)
 
+				r.Post("/cascades/quick", s.handleQuickCascade)
 				r.Post("/inbounds", s.handleCreateInbound)
 				r.Put("/inbounds/{id}", s.handleUpdateInbound)
 				r.Delete("/inbounds/{id}", s.handleDeleteInbound)

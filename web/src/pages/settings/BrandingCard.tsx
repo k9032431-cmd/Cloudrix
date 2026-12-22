@@ -145,6 +145,8 @@ export default function BrandingCard() {
             <p className="hint -mt-1 pl-12">{t('br.happOnlyHint')}</p>
             <Toggle checked={form.strict_hwid} onChange={(v) => setForm({ ...form, strict_hwid: v })} label={t('br.strictHwid')} />
             <p className="hint -mt-1 pl-12">{t('br.strictHwidHint')}</p>
+            <Toggle checked={!!form.hide_offline} onChange={(v) => setForm({ ...form, hide_offline: v })} label={t('br.hideOffline')} />
+            <p className="hint -mt-1 pl-12">{t('br.hideOfflineHint')}</p>
             <Field label={t('br.mirrorUrl')} hint={t('br.mirrorUrlHint')}>
               <Input value={form.mirror_url ?? ''} onChange={(e) => setForm({ ...form, mirror_url: e.target.value.trim() })} placeholder="https://sub.example.com" />
             </Field>

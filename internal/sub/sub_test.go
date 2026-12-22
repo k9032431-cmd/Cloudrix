@@ -319,3 +319,50 @@ func TestSameNamesNumbered(t *testing.T) {
 		t.Fatalf("one kept as is: %v", got)
 	}
 }
+
+// A host may give a key per address, and keys of nodes that are down can be
+// left out, never all of them.
+func TestAllAddressesAndOnline(t *testing.T) {
+	exit := int64(3)
+	in := &model.Inbound{Tag: "v", Protocol: model.ProtoVLESS, Port: 443, Enabled: true, CoreID: 1, Hosts: []model.Host{
+		{ID: 1, Enabled: true, HostSettings: model.HostSettings{Remark: "DE", Address: []string{"1.1.1.1", "2.2.2.2"}}},
+	}}
+	nodes := map[int64]*model.Node{
+		1: {ID: 1, CoreID: 1, Address: "1.1.1.1"}, 2: {ID: 2, CoreID: 1, Address: "2.2.2.2"}, 3: {ID: 3, CoreID: 2, Address: "3.3.3.3"},
+	}
+	off := map[int64]bool{}
+	keys := func() string {
+		var out []string
+		for _, ep := range ResolveOnline(testUser(), []*model.Inbound{in}, nil, nodes, "x", func(n *model.Node) bool { return off[n.ID] }) {
+			out = append(out, ep.Host+" "+ep.Remark)
+		}
+		return strings.Join(out, "|")
+	}
+	if n := len(Resolve(testUser(), []*model.Inbound{in}, nil, nodes, "x")); n != 1 {
+		t.Fatalf("one address by default, got %d", n)
+	}
+	in.Hosts[0].AllAddresses = true
+	both := "1.1.1.1 DE #1|2.2.2.2 DE #2"
+	if got := keys(); got != both {
+		t.Fatalf("all addresses: %s", got)
+	}
+	off[1] = true
+	if got := keys(); got != "2.2.2.2 DE" {
+		t.Fatalf("first node down: %s", got)
+	}
+	off[2] = true
+	if got := keys(); got != both {
+		t.Fatalf("all nodes down: %s", got)
+	}
+	// a domain of its own works while any node behind it does
+	in.Hosts[0].Address = []string{"cdn.example.com"}
+	off[2] = false
+	other := &model.Inbound{Tag: "w", Protocol: model.ProtoVLESS, Port: 444, Enabled: true, CoreID: 1, Hosts: []model.Host{
+		{ID: 2, Enabled: true, HostSettings: model.HostSettings{Remark: "exit", Address: []string{"2.2.2.2"}}},
+	}, Settings: model.InboundSettings{ExitNodeID: &exit}}
+	off[3] = true
+	eps := ResolveOnline(testUser(), []*model.Inbound{in, other}, nil, nodes, "x", func(n *model.Node) bool { return off[n.ID] })
+	if len(eps) != 1 || eps[0].Host != "cdn.example.com" {
+		t.Fatalf("exit node down: %+v", eps)
+	}
+}

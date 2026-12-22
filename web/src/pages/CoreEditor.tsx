@@ -464,7 +464,7 @@ function InboundForm({
               >
                 <option value="">{t('inbounds.exitDirect')}</option>
                 {nodes
-                  .filter((n) => n.core_id !== ib.core_id)
+                  .filter((n) => n.core_id !== ib.core_id || (ib.node_id != null && ib.node_id !== n.id))
                   .map((n) => (
                     <option key={n.id} value={n.id}>
                       {n.name} · {n.address}

@@ -39,6 +39,9 @@ type branding struct {
 	// to users with a device limit. Off, they get keys and are listed by
 	// app name; only Happ-style devices count against the limit.
 	StrictHWID bool `json:"strict_hwid"`
+	// HideOffline leaves out keys whose node (or cascade exit node) has no
+	// contact with the panel, unless that would leave the user with none.
+	HideOffline bool `json:"hide_offline"`
 	// MirrorURL is a proxy on another domain (e.g. on a node) that
 	// forwards subscription requests here with their headers, so device
 	// IDs work where the panel's domain is blocked. The proxy proves itself

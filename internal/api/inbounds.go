@@ -446,11 +446,13 @@ func (s *Server) handleRealityKeys(w http.ResponseWriter, _ *http.Request) {
 // authentication, as "xray vlessenc" makes it: the server keeps the private
 // key, clients get the public one.
 func (s *Server) handleVLESSEncKeys(w http.ResponseWriter, _ *http.Request) {
+	dec, enc := vlessEncKeys()
+	writeJSON(w, http.StatusOK, map[string]string{"decryption": dec, "encryption": enc})
+}
+
+func vlessEncKeys() (decryption, encryption string) {
 	priv, pub := auth.X25519KeyPair(base64.RawURLEncoding)
-	writeJSON(w, http.StatusOK, map[string]string{
-		"decryption": "mlkem768x25519plus.native.600s." + priv,
-		"encryption": "mlkem768x25519plus.native.0rtt." + pub,
-	})
+	return "mlkem768x25519plus.native.600s." + priv, "mlkem768x25519plus.native.0rtt." + pub
 }
 
 // handleXrayInbounds reads inbounds from pasted Xray JSON and returns them

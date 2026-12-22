@@ -51,6 +51,52 @@ const happDescriptionMax = 30
 // running its core; nodes maps node id to the node (its address, core and
 // certificate).
 func Resolve(u *model.User, inbounds []*model.Inbound, groups model.Groups, nodes map[int64]*model.Node, defaultHost string) []Endpoint {
+	out := resolve(u, inbounds, groups, nodes, defaultHost)
+	numberSameNames(out)
+	return out
+}
+
+// ResolveOnline is Resolve without the endpoints that lead to a node that is
+// down, or that exit through one. When nothing would be left it gives all of
+// them: the panel may be the one that lost contact.
+func ResolveOnline(u *model.User, inbounds []*model.Inbound, groups model.Groups, nodes map[int64]*model.Node, defaultHost string, down func(*model.Node) bool) []Endpoint {
+	all := resolve(u, inbounds, groups, nodes, defaultHost)
+	var out []Endpoint
+	for _, ep := range all {
+		if alive(ep, nodes, down) {
+			out = append(out, ep)
+		}
+	}
+	if len(out) == 0 {
+		out = all
+	}
+	numberSameNames(out)
+	return out
+}
+
+// alive reports whether some node behind the endpoint is up: the one at its
+// address, or any node serving the inbound when the address is a domain of
+// its own (a CDN, a balancer).
+func alive(ep Endpoint, nodes map[int64]*model.Node, down func(*model.Node) bool) bool {
+	if ex := ep.Inbound.Settings.ExitNodeID; ex != nil {
+		if n := nodes[*ex]; n == nil || down(n) {
+			return false
+		}
+	}
+	up := false
+	for _, n := range nodes {
+		if !ep.Inbound.Runs(n) {
+			continue
+		}
+		if strings.EqualFold(n.Address, ep.Host) {
+			return !down(n)
+		}
+		up = up || !down(n)
+	}
+	return up
+}
+
+func resolve(u *model.User, inbounds []*model.Inbound, groups model.Groups, nodes map[int64]*model.Node, defaultHost string) []Endpoint {
 	type ranked struct {
 		ep       Endpoint
 		priority int
@@ -92,10 +138,12 @@ func Resolve(u *model.User, inbounds []*model.Inbound, groups model.Groups, node
 			if !h.Enabled || (len(h.Status) > 0 && !slices.Contains(h.Status, u.Status)) {
 				continue
 			}
-			// several addresses: one picked per subscription; none: every
-			// node of the core
+			// several addresses: one picked per subscription, or all of
+			// them when the host asks so; none: every node of the core
 			var addrs []string
-			if len(h.Address) > 0 {
+			if h.AllAddresses && len(h.Address) > 0 {
+				addrs = h.Address
+			} else if len(h.Address) > 0 {
 				addrs = []string{pick(h.Address)}
 			} else {
 				for _, n := range serving {
@@ -130,7 +178,6 @@ func Resolve(u *model.User, inbounds []*model.Inbound, groups model.Groups, node
 	for _, r := range all {
 		out = append(out, r.ep)
 	}
-	numberSameNames(out)
 	return out
 }
 

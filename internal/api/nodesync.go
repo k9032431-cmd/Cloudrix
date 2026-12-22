@@ -319,7 +319,7 @@ func (s *Server) watchNodes(ctx context.Context) {
 				checkpointed = time.Now()
 				s.checkpoint(ctx)
 			}
-			if _, err := s.store.MarkStaleNodes(ctx, time.Now().Add(-nodeStaleAfter), "no contact from the node agent"); err != nil {
+			if _, err := s.store.MarkStaleNodes(ctx, time.Now().Add(-nodeStaleAfter), staleNodeMessage); err != nil {
 				s.log.Warn("node watch", "err", err)
 			}
 			s.checkAdmins(ctx) // admin terms end on time

@@ -51,7 +51,28 @@ func (s *Server) endpoints(ctx context.Context, u *model.User) ([]sub.Endpoint, 
 	for _, n := range nodes {
 		byID[n.ID] = n
 	}
+	if s.branding().HideOffline {
+		return sub.ResolveOnline(u, inbounds, groups, byID, s.cfg.DefaultHost, nodeDown), nil
+	}
 	return sub.Resolve(u, inbounds, groups, byID, s.cfg.DefaultHost), nil
+}
+
+// staleNodeMessage is the message of a node whose agent stopped calling in.
+const staleNodeMessage = "no contact from the node agent"
+
+// nodeDown reports a node that cannot serve clients as far as the panel
+// knows: disabled, out of contact or never installed. Other node errors do
+// not count: most of them concern a single inbound.
+func nodeDown(n *model.Node) bool {
+	switch n.Status {
+	case model.NodeDisabled:
+		return true
+	case model.NodeError:
+		return n.Message == staleNodeMessage
+	case model.NodeConnecting:
+		return n.LastSeen == nil
+	}
+	return false
 }
 
 // isHapp reports whether the request comes from the Happ client.

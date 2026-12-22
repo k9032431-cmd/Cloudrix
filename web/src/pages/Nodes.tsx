@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Reorder, useDragControls } from 'framer-motion'
-import { ChartUp, CircleAlert, GripVertical, Info, Pencil, Plus, RefreshCw, Terminal, Trash2 } from '../components/icons'
+import { ChartUp, CircleAlert, GripVertical, Info, Pencil, Plus, RefreshCw, Terminal, Trash2, Zap } from '../components/icons'
 import { del, post, put } from '../lib/api'
 import { useFetch } from '../lib/hooks'
 import { useI18n } from '../lib/i18n'
@@ -13,6 +13,7 @@ import { NodeStatusBadge } from '../components/StatusBadge'
 import { BulkBar, SelectBox } from '../components/BulkBar'
 import { NodesTabs } from '../components/NodesTabs'
 import { NodeStatsDialog, NodesOverview, PeriodSwitch, type StatsPeriod } from './nodes/NodeStats'
+import { QuickCascade } from './nodes/QuickCascade'
 
 interface InstallInfo {
   command: string
@@ -27,6 +28,7 @@ export default function Nodes() {
   const [editing, setEditing] = useState<Node | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Node | null>(null)
   const [installing, setInstalling] = useState<Node | null>(null)
+  const [cascading, setCascading] = useState(false)
   const [period, setPeriod] = useState<StatsPeriod>('30')
   const [stats, setStats] = useState<{ id: number; name: string } | null>(null)
   // the order the admin drags the nodes to; a poll must not undo a drag
@@ -91,6 +93,12 @@ export default function Nodes() {
         actions={
           <>
             {!!data?.length && <PeriodSwitch value={period} onChange={setPeriod} />}
+            {(data?.length ?? 0) > 1 && (
+              <Button variant="secondary" onClick={() => setCascading(true)}>
+                <Zap />
+                {t('qc.title')}
+              </Button>
+            )}
             <Button onClick={() => setEditing('new')}>
               <Plus />
               {t('nodes.new')}
@@ -172,6 +180,7 @@ export default function Nodes() {
           }}
         />
       )}
+      {cascading && <QuickCascade nodes={data ?? []} onClose={() => setCascading(false)} onDone={reload} />}
       {stats && <NodeStatsDialog node={stats} initial={period} onClose={() => setStats(null)} />}
       {installing && <InstallDialog node={installing} onClose={() => setInstalling(null)} />}
       <Confirm

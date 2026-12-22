@@ -389,6 +389,7 @@ type Host struct {
 type HostSettings struct {
 	Remark        string       `json:"remark"`                    // link name, with {USERNAME} and other variables
 	Address       []string     `json:"address"`                   // empty = the addresses of the core's nodes
+	AllAddresses  bool         `json:"all_addresses,omitempty"`   // a link per address instead of one picked at random
 	Port          int          `json:"port,omitempty"`            // 0 = the inbound's port
 	Status        []UserStatus `json:"status,omitempty"`          // only users in these states get it; empty = all
 	Host          []string     `json:"host,omitempty"`            // HTTP Host header (ws, xhttp, httpupgrade)

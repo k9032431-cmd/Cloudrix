@@ -477,6 +477,12 @@ function HostForm({ initial, inbounds, cores, onClose, onSaved }: { initial: Hos
           <Field label={t('hosts.port')} hint={t('hosts.portHint')}>
             <Input type="number" min={0} max={65535} value={h.port || ''} onChange={(e) => set({ port: Number(e.target.value) || undefined })} placeholder={String(ib?.port ?? '')} />
           </Field>
+          {h.address.length > 1 && (
+            <div className="sm:col-span-2">
+              <Toggle checked={!!h.all_addresses} onChange={(v) => set({ all_addresses: v })} label={t('hosts.allAddresses')} />
+              <p className="hint mt-1">{t('hosts.allAddressesHint')}</p>
+            </div>
+          )}
         </div>
 
         <Accordion title={t('hosts.network')} open={section === 'network'} onToggle={() => setSection(section === 'network' ? '' : 'network')}>

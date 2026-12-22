@@ -220,6 +220,7 @@ export interface Host {
   use_sni_as_host?: boolean
   fragment?: { packets: string; length: string; interval: string }
   description?: string
+  all_addresses?: boolean // a key per address instead of a random one
   no_number?: boolean // keep the name as is: no "#1", "#2" among same names
 }
 
@@ -318,6 +319,7 @@ export interface Branding {
   web_page_url: string
   happ_only: boolean
   strict_hwid: boolean // refuse apps without a device ID to users with a device limit
+  hide_offline?: boolean // leave out keys of nodes without contact
   mirror_url?: string // proxy on another domain that forwards subscription requests with their headers
   mirror_secret?: string // the proxy sends it to pass on the user's real IP
   provider_id: string
