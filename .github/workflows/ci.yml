@@ -34,4 +34,10 @@ jobs:
           curl -fsSL --retry 3 -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           unzip -q /tmp/xray.zip -d /tmp/xray
           /tmp/xray/xray version
-      - run: XRAY_BIN=/tmp/xray/xray go test -v ./internal/core ./internal/nodeagent
+      - name: Self-signed certificate, as the agent makes on a node
+        run: |
+          sudo install -d -o "$USER" /var/lib/cloudrix-node/tls
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=test \
+            -keyout /var/lib/cloudrix-node/tls/key.pem -out /var/lib/cloudrix-node/tls/cert.pem
+      # one package at a time: both use the Xray API port
+      - run: XRAY_BIN=/tmp/xray/xray go test -v -p 1 ./internal/core ./internal/nodeagent
