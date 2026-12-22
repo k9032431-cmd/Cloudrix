@@ -37,12 +37,14 @@ func TestProbeExits(t *testing.T) {
 	a := &Agent{cfg: Config{Dir: dir}}
 	cfg := fmt.Sprintf(`{"outbounds":[{"tag":"direct"},
 		{"tag":"exit-2","settings":{"vnext":[{"address":"127.0.0.1","port":%d}]}},
-		{"tag":"exit-3","settings":{"vnext":[{"address":"127.0.0.1","port":%d}]}}]}`, open, shut)
+		{"tag":"exit-3","settings":{"vnext":[{"address":"127.0.0.1","port":%d}]}},
+		{"tag":"exit-4","settings":{"address":"127.0.0.1","port":%d}},
+		{"tag":"exit-5","settings":{"address":"127.0.0.2","port":%d}}]}`, open, shut, open, shut)
 	if err := os.WriteFile(filepath.Join(dir, "xray.json"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got := a.probeExits()
-	if !strings.Contains(got, fmt.Sprintf("127.0.0.1:%d is unreachable", shut)) || strings.Contains(got, fmt.Sprintf(":%d ", open)) {
+	if !strings.Contains(got, fmt.Sprintf("127.0.0.1:%d is unreachable", shut)) || !strings.Contains(got, fmt.Sprintf("127.0.0.2:%d is unreachable", shut)) || strings.Contains(got, fmt.Sprintf(":%d ", open)) {
 		t.Fatalf("probe: %q", got)
 	}
 }

@@ -33,7 +33,10 @@ func TestEditorExtras(t *testing.T) {
 		{ID: 8, Tag: "tuic", Protocol: model.ProtoTUIC, Port: 2005, Enabled: true, Settings: model.InboundSettings{ZeroRTT: true, Heartbeat: "10s", AuthTimeout: "3s", UDPTimeout: "2m"}},
 	}
 	users := []*model.User{{ID: 1, Username: "a", Status: model.StatusActive, Credentials: model.Credentials{UUID: "11111111-1111-1111-1111-111111111111", Password: "p"}}}
-	x, err := Xray(inbounds, users, nil, Cascade{})
+	// a cascade both ways: Xray 26.12.22 refuses the nested "vnext" form
+	key := "SMR3hYd5-3QCzkUUkrHqHmBHO6ZWuQuDH7LlBybV8EU"
+	bridge := Bridge{Port: 4443, UUID: "22222222-2222-2222-2222-222222222222", PrivateKey: key, PublicKey: key, ShortID: "0123456789abcdef", SNI: BridgeSNI}
+	x, err := Xray(inbounds, users, nil, Cascade{Bridge: &bridge, Exits: []Exit{{NodeID: 2, Address: "192.0.2.1", Bridge: bridge, Inbounds: []string{"reality"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +44,9 @@ func TestEditorExtras(t *testing.T) {
 		if !strings.Contains(string(x), want) {
 			t.Errorf("xray config lacks %s", want)
 		}
+	}
+	if !strings.Contains(string(x), `"exit-2"`) || strings.Contains(string(x), `"vnext"`) {
+		t.Error("the cascade outbound is missing or uses the removed vnext form")
 	}
 	sb, err := SingBox(inbounds, users, nil)
 	if err != nil {

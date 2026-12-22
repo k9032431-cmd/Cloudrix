@@ -55,10 +55,11 @@ func (e Exit) tag() string { return fmt.Sprintf("exit-%d", e.NodeID) }
 func (e Exit) outbound() map[string]any {
 	return map[string]any{
 		"tag": e.tag(), "protocol": "vless",
-		"settings": map[string]any{"vnext": []map[string]any{{
+		// flat: Xray 26.12.22 removed the nested "vnext" form
+		"settings": map[string]any{
 			"address": e.Address, "port": e.Bridge.Port,
-			"users": []map[string]any{{"id": e.Bridge.UUID, "flow": "xtls-rprx-vision", "encryption": "none"}},
-		}}},
+			"id": e.Bridge.UUID, "flow": "xtls-rprx-vision", "encryption": "none",
+		},
 		"streamSettings": map[string]any{
 			"network": "tcp", "security": "reality",
 			"realitySettings": map[string]any{

@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// exitAddr is where an exit outbound dials.
+type exitAddr struct {
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+}
+
 // probeExits checks that this node can reach the exit nodes of its cascades
 // (outbounds tagged exit-N in the Xray config). A cloud firewall in front of
 // the exit node is the usual culprit, and it is invisible otherwise: the
@@ -23,10 +29,8 @@ func (a *Agent) probeExits() string {
 		Outbounds []struct {
 			Tag      string `json:"tag"`
 			Settings struct {
-				Vnext []struct {
-					Address string `json:"address"`
-					Port    int    `json:"port"`
-				} `json:"vnext"`
+				exitAddr
+				Vnext []exitAddr `json:"vnext"` // from panels before the flat form
 			} `json:"settings"`
 		} `json:"outbounds"`
 	}
@@ -38,7 +42,11 @@ func (a *Agent) probeExits() string {
 		if !strings.HasPrefix(o.Tag, "exit-") {
 			continue
 		}
-		for _, v := range o.Settings.Vnext {
+		exits := o.Settings.Vnext
+		if o.Settings.Address != "" {
+			exits = append(exits, o.Settings.exitAddr)
+		}
+		for _, v := range exits {
 			addr := net.JoinHostPort(v.Address, strconv.Itoa(v.Port))
 			c, err := net.DialTimeout("tcp", addr, 4*time.Second)
 			if err != nil {

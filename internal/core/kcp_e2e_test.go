@@ -50,8 +50,8 @@ func TestKCPConnects(t *testing.T) {
 			socks := freeTCP(t)
 			cliCfg, _ := json.Marshal(map[string]any{
 				"inbounds": []any{map[string]any{"listen": "127.0.0.1", "port": socks, "protocol": "socks"}},
-				"outbounds": []any{map[string]any{"protocol": "vless", "settings": map[string]any{"vnext": []any{map[string]any{"address": "127.0.0.1", "port": port,
-					"users": []any{map[string]any{"id": "11111111-1111-1111-1111-111111111111", "encryption": "none"}}}}},
+				"outbounds": []any{map[string]any{"protocol": "vless", "settings": map[string]any{"address": "127.0.0.1", "port": port,
+					"id": "11111111-1111-1111-1111-111111111111", "encryption": "none"},
 					"streamSettings": clientKCP(t, clientBin, s)}},
 			})
 			run := func(name string, c []byte) {
