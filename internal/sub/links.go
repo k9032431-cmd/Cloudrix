@@ -85,26 +85,20 @@ func Link(u *model.User, ep Endpoint) string {
 		return "ss://" + userinfo + "@" + hostPort + frag
 
 	case model.ProtoHysteria2:
+		// the shape of a link that works in Happ on iPhone: sni always set,
+		// salamander only in "obfs" (an "fm" copy and a pinned certificate
+		// made Happ fail); the node's self-signed certificate is taken with
+		// insecure=1
 		q := url.Values{}
 		q.Set("security", "tls")
-		setNonEmpty(q, "sni", s.SNI)
+		q.Set("sni", orDefault(s.SNI, DefaultHysteriaSNI))
 		if s.Obfs != "" {
-			// "obfs" for sing-box apps (Hiddify, Karing…), "fm" (finalmask)
-			// for Xray 26 apps such as Happ, which ignore "obfs" and would
-			// send plain QUIC to a server that waits for salamander
 			q.Set("obfs", s.Obfs)
 			q.Set("obfs-password", s.ObfsPassword)
-			if s.Obfs == "salamander" {
-				fm := map[string]any{"udp": []map[string]any{{"type": "salamander", "settings": map[string]any{"password": s.ObfsPassword}}}}
-				if b, err := json.Marshal(fm); err == nil {
-					q.Set("fm", string(b))
-				}
-			}
 		}
-		if s.AllowInsecure {
+		if s.AllowInsecure || ep.CertPin != "" {
 			q.Set("insecure", "1")
 		}
-		setNonEmpty(q, "pinSHA256", ep.CertPin)
 		return "hysteria2://" + url.PathEscape(c.Password) + "@" + hostPort + "/?" + q.Encode() + frag
 
 	case model.ProtoTUIC:
@@ -307,6 +301,9 @@ func KCPMask(s model.InboundSettings) map[string]any {
 	}
 	return map[string]any{"udp": udp}
 }
+
+// DefaultHysteriaSNI is the SNI of a hysteria2 link whose host sets none.
+const DefaultHysteriaSNI = "www.bing.com"
 
 // XMux is xhttp's client connection reuse, or nil when none is set. A plain
 // number goes out as a number, a range such as 16-32 as a string.

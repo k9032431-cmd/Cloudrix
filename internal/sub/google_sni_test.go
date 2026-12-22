@@ -22,15 +22,17 @@ func TestHysteriaWithGoogleSNI(t *testing.T) {
 		t.Fatalf("endpoints: %d", len(eps))
 	}
 	l := Link(testUser(), eps[0])
-	for _, want := range []string{"@5.75.180.135:855", "sni=www.google.com", "insecure=1", "pinSHA256=" + pin} {
+	for _, want := range []string{"@5.75.180.135:855", "sni=www.google.com", "insecure=1"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("link lacks %s: %s", want, l)
 		}
 	}
+	if strings.Contains(l, "pinSHA256") {
+		t.Errorf("link pins the certificate: %s", l)
+	}
 }
 
-// Salamander goes in "obfs" for sing-box apps and in "fm" for Xray 26 apps
-// (Happ), which read only finalmask.
+// Salamander goes in "obfs" only: Happ on iPhone fails with an "fm" copy.
 func TestHysteriaSalamanderLink(t *testing.T) {
 	in := &model.Inbound{ID: 1, Tag: "hy2", Protocol: model.ProtoHysteria2, Port: 50010, CoreID: 1, Enabled: true,
 		Settings: model.InboundSettings{Obfs: "salamander", ObfsPassword: "p4ss"},
@@ -47,7 +49,20 @@ func TestHysteriaSalamanderLink(t *testing.T) {
 	if q.Get("security") != "tls" || q.Get("sni") != "www.bing.com" || q.Get("obfs") != "salamander" || q.Get("obfs-password") != "p4ss" {
 		t.Fatalf("link: %s", l)
 	}
-	if want := `{"udp":[{"settings":{"password":"p4ss"},"type":"salamander"}]}`; q.Get("fm") != want {
-		t.Fatalf("fm = %s, want %s", q.Get("fm"), want)
+	if q.Has("fm") || q.Has("pinSHA256") || q.Get("insecure") != "1" {
+		t.Fatalf("link: %s", l)
 	}
+	// no SNI on the host: the default
+	in.Hosts[0].SNI = nil
+	if q := mustQuery(t, Link(testUser(), Resolve(testUser(), []*model.Inbound{in}, nil, nodes, "h")[0])); q.Get("sni") != DefaultHysteriaSNI {
+		t.Fatalf("sni = %q", q.Get("sni"))
+	}
+}
+
+func mustQuery(t *testing.T, link string) url.Values {
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query()
 }
