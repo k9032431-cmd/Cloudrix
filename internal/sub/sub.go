@@ -31,6 +31,9 @@ type Endpoint struct {
 	// KeepName: the host asked not to number keys with the same name.
 	KeepName bool
 	Happ     bool
+	// SkipVerify: the app may not know pinSHA256 in hysteria2 links, so they
+	// carry insecure=1 instead.
+	SkipVerify bool
 }
 
 // ForHapp marks endpoints as going to the Happ app, so links carry their
@@ -39,6 +42,16 @@ func ForHapp(eps []Endpoint) []Endpoint {
 	out := slices.Clone(eps)
 	for i := range out {
 		out[i].Happ = true
+	}
+	return out
+}
+
+// ForOther marks endpoints as going to an app other than Happ, which may
+// ignore the certificate pin of hysteria2 links.
+func ForOther(eps []Endpoint) []Endpoint {
+	out := slices.Clone(eps)
+	for i := range out {
+		out[i].SkipVerify = true
 	}
 	return out
 }

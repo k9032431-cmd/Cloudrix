@@ -136,6 +136,8 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	if isHapp(r) {
 		eps = sub.ForHapp(eps)
+	} else {
+		eps = sub.ForOther(eps)
 	}
 
 	// HWID device limit: clients such as Happ and v2RayTun send x-hwid.

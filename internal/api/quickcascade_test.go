@@ -177,3 +177,21 @@ func TestNodeDown(t *testing.T) {
 		}
 	}
 }
+
+// One entry with a cascade per country runs out of the usual ports.
+func TestQuickPortSpare(t *testing.T) {
+	node := &model.Node{ID: 1, CoreID: 1}
+	in := &model.Inbound{Protocol: model.ProtoVLESS, CoreID: 1, NodeID: &node.ID}
+	var all []*model.Inbound
+	for i := range 10 {
+		p := quickPort(node, in, all, quickTLSPorts)
+		want := quickSpare + i - len(quickTLSPorts)
+		if i < len(quickTLSPorts) {
+			want = quickTLSPorts[i]
+		}
+		if p != want {
+			t.Fatalf("port %d: got %d, want %d", i, p, want)
+		}
+		all = append(all, &model.Inbound{Protocol: model.ProtoVLESS, CoreID: 1, Port: p})
+	}
+}

@@ -43,24 +43,34 @@ type quickCascadeResult struct {
 	BridgePort  int                `json:"bridge_port"` // TCP, on the exit node
 }
 
-// ports tried in order; the usual ones first, as others stand out
+// ports tried in order; the usual ones first, as others stand out. When all
+// are taken (a cascade per country on one entry), quickSpare and up.
 var (
 	quickTLSPorts  = []int{443, 8443, 2053, 2083, 2087, 2096, 9443}
 	quickHTTPPorts = []int{8080, 8880, 2052, 2082, 2086, 2095, 8000}
+)
+
+const (
+	quickSpare      = 21000
+	quickSpareCount = 1000
 )
 
 // quickPort picks the first port no inbound of the node holds for the same
 // kind of socket. Sharing a listener is avoided too: the new inbound would
 // take over the keys and the exit of the one already there.
 func quickPort(node *model.Node, in *model.Inbound, all []*model.Inbound, ports []int) int {
+	free := func(p int) bool {
+		return node.Bridge.Port != p && !slices.ContainsFunc(all, func(o *model.Inbound) bool {
+			return o.Port == p && core.Together(o, in) && core.UDP(o) == core.UDP(in)
+		})
+	}
 	for _, p := range ports {
-		busy := node.Bridge.Port == p
-		for _, o := range all {
-			if o.Port == p && core.Together(o, in) && core.UDP(o) == core.UDP(in) {
-				busy = true
-			}
+		if free(p) {
+			return p
 		}
-		if !busy {
+	}
+	for p := quickSpare; p < quickSpare+quickSpareCount; p++ {
+		if free(p) {
 			return p
 		}
 	}

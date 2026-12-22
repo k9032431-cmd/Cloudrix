@@ -85,10 +85,10 @@ func Link(u *model.User, ep Endpoint) string {
 		return "ss://" + userinfo + "@" + hostPort + frag
 
 	case model.ProtoHysteria2:
-		// the shape of a link that works in Happ on iPhone: sni always set,
-		// salamander only in "obfs" (an "fm" copy and a pinned certificate
-		// made Happ fail); the node's self-signed certificate is taken with
-		// insecure=1
+		// sni always set, salamander only in "obfs" (an "fm" copy made Happ on
+		// iPhone fail). The node's self-signed certificate is pinned, and never
+		// together with insecure=1: Xray 26 dropped allowInsecure, so Happ
+		// cannot connect with it. sing-box apps ignore the pin and need it.
 		q := url.Values{}
 		q.Set("security", "tls")
 		q.Set("sni", orDefault(s.SNI, DefaultHysteriaSNI))
@@ -96,7 +96,10 @@ func Link(u *model.User, ep Endpoint) string {
 			q.Set("obfs", s.Obfs)
 			q.Set("obfs-password", s.ObfsPassword)
 		}
-		if s.AllowInsecure || ep.CertPin != "" {
+		switch {
+		case ep.CertPin != "" && !ep.SkipVerify:
+			q.Set("pinSHA256", ep.CertPin)
+		case s.AllowInsecure || ep.CertPin != "":
 			q.Set("insecure", "1")
 		}
 		return "hysteria2://" + url.PathEscape(c.Password) + "@" + hostPort + "/?" + q.Encode() + frag

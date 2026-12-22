@@ -173,7 +173,7 @@ func TestSelfSignedPin(t *testing.T) {
 	if !strings.Contains(tr, "pcs="+pin) || strings.Contains(tr, "allowInsecure") || !strings.Contains(tr, "@fi.example.com:") {
 		t.Fatalf("trojan link: %s", tr)
 	}
-	if hy := links["hy2"]; strings.Contains(hy, "pinSHA256") || !strings.Contains(hy, "insecure=1") {
+	if hy := links["hy2"]; !strings.Contains(hy, "pinSHA256="+pin) || strings.Contains(hy, "insecure") {
 		t.Fatalf("hysteria2 link: %s", hy)
 	}
 	if r := links["vless-reality"]; strings.Contains(r, "pcs=") {

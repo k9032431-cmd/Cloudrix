@@ -22,13 +22,16 @@ func TestHysteriaWithGoogleSNI(t *testing.T) {
 		t.Fatalf("endpoints: %d", len(eps))
 	}
 	l := Link(testUser(), eps[0])
-	for _, want := range []string{"@5.75.180.135:855", "sni=www.google.com", "insecure=1"} {
+	for _, want := range []string{"@5.75.180.135:855", "sni=www.google.com", "pinSHA256=" + pin} {
 		if !strings.Contains(l, want) {
 			t.Errorf("link lacks %s: %s", want, l)
 		}
 	}
-	if strings.Contains(l, "pinSHA256") {
-		t.Errorf("link pins the certificate: %s", l)
+	if strings.Contains(l, "insecure") {
+		t.Errorf("Happ cannot connect with insecure: %s", l)
+	}
+	if o := Link(testUser(), ForOther(eps)[0]); strings.Contains(o, "pinSHA256") || !strings.Contains(o, "insecure=1") {
+		t.Errorf("link for other apps: %s", o)
 	}
 }
 
@@ -49,7 +52,7 @@ func TestHysteriaSalamanderLink(t *testing.T) {
 	if q.Get("security") != "tls" || q.Get("sni") != "www.bing.com" || q.Get("obfs") != "salamander" || q.Get("obfs-password") != "p4ss" {
 		t.Fatalf("link: %s", l)
 	}
-	if q.Has("fm") || q.Has("pinSHA256") || q.Get("insecure") != "1" {
+	if q.Has("fm") || q.Has("insecure") || q.Get("pinSHA256") != strings.Repeat("ab", 32) {
 		t.Fatalf("link: %s", l)
 	}
 	// no SNI on the host: the default
