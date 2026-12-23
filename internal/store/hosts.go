@@ -59,8 +59,12 @@ func (s *Store) CreateHost(ctx context.Context, h *model.Host) error {
 }
 
 func (s *Store) UpdateHost(ctx context.Context, h *model.Host) error {
+	return updateHost(ctx, s.db, h)
+}
+
+func updateHost(ctx context.Context, db execer, h *model.Host) error {
 	data, _ := json.Marshal(h.HostSettings)
-	res, err := s.db.ExecContext(ctx, `UPDATE hosts SET inbound_id = ?, enabled = ?, data = ? WHERE id = ?`,
+	res, err := db.ExecContext(ctx, `UPDATE hosts SET inbound_id = ?, enabled = ?, data = ? WHERE id = ?`,
 		h.InboundID, h.Enabled, string(data), h.ID)
 	if isForeignKey(err) {
 		return ErrNotFound

@@ -5,8 +5,16 @@ import { useI18n } from '../../lib/i18n'
 import type { Group, Node } from '../../lib/types'
 import { Button, ErrorNote, Field, Input, Modal, Select, Toggle } from '../../components/ui'
 
+export interface CascadePort {
+  node: string
+  address: string
+  tag: string
+  port: number
+  network: 'tcp' | 'udp'
+}
+
 interface Result {
-  ports: { node: string; address: string; tag: string; port: number; network: 'tcp' | 'udp' }[]
+  ports: CascadePort[]
   exit_node: string
   exit_address: string
   bridge_port: number
@@ -126,7 +134,7 @@ export function QuickCascade({ nodes, onClose, onDone }: { nodes: Node[]; onClos
 
 // Section is a field around several controls (a label would pass its clicks on
 // to the first of them).
-function Section({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+export function Section({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className="grid min-w-0 content-start gap-1.5">
       <span className="label">{label}</span>
@@ -136,7 +144,7 @@ function Section({ label, hint, children }: { label: string; hint: string; child
   )
 }
 
-function Picks({ options, value, onFlip }: { options: { id: number; name: string }[]; value: number[]; onFlip: (id: number) => void }) {
+export function Picks({ options, value, onFlip }: { options: { id: number; name: string }[]; value: number[]; onFlip: (id: number) => void }) {
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((o) => (
@@ -157,7 +165,7 @@ function Picks({ options, value, onFlip }: { options: { id: number; name: string
   )
 }
 
-function PortRow({ node, address, port, network }: { node: string; address: string; port: number; network: string }) {
+export function PortRow({ node, address, port, network }: { node: string; address: string; port: number; network: string }) {
   return (
     <li className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 ring-1 ring-inset ring-border">
       <span className="min-w-0 truncate text-foreground">

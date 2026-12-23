@@ -235,8 +235,8 @@ function HostRow({
 }) {
   const { t } = useI18n()
   const drag = useDragControls()
-  // no address of its own: the addresses of the core's nodes
-  const fallback = nodes.filter((n) => n.core_id === inbound?.core_id).map((n) => n.address)
+  // no address of its own: the addresses of the nodes that serve the inbound
+  const fallback = nodes.filter((n) => n.core_id === inbound?.core_id && (inbound?.node_id == null || inbound.node_id === n.id)).map((n) => n.address)
   const address = h.address[0] ?? fallback[0] ?? '—'
   const more = (h.address.length || fallback.length) - 1
   const port = h.port || inbound?.port

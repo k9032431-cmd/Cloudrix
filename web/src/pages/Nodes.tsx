@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Reorder, useDragControls } from 'framer-motion'
-import { ChartUp, CircleAlert, GripVertical, Info, Pencil, Plus, RefreshCw, Terminal, Trash2, Zap } from '../components/icons'
+import { ChartUp, CircleAlert, GripVertical, Info, Pencil, Plus, RefreshCw, Shuffle, Terminal, Trash2, Zap } from '../components/icons'
 import { del, post, put } from '../lib/api'
 import { useFetch } from '../lib/hooks'
 import { useI18n } from '../lib/i18n'
 import { formatBytes, relativeTime } from '../lib/format'
-import type { Core, Node } from '../lib/types'
+import type { Core, Inbound, Node } from '../lib/types'
 import { useToast } from '../components/toast'
 import { ActionsMenu } from '../components/ActionsMenu'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Input, Modal, PageHeader, Select, Skeleton, Toggle } from '../components/ui'
@@ -14,6 +14,7 @@ import { BulkBar, SelectBox } from '../components/BulkBar'
 import { NodesTabs } from '../components/NodesTabs'
 import { NodeStatsDialog, NodesOverview, PeriodSwitch, type StatsPeriod } from './nodes/NodeStats'
 import { QuickCascade } from './nodes/QuickCascade'
+import { MoveCascade, cascadesOf } from './nodes/MoveCascade'
 
 interface InstallInfo {
   command: string
@@ -25,10 +26,12 @@ export default function Nodes() {
   const { t } = useI18n()
   const { data, error, reload } = useFetch<Node[]>('/api/nodes')
   const { data: cores } = useFetch<Core[]>('/api/cores')
+  const { data: inbounds, reload: reloadInbounds } = useFetch<Inbound[]>('/api/inbounds')
   const [editing, setEditing] = useState<Node | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Node | null>(null)
   const [installing, setInstalling] = useState<Node | null>(null)
   const [cascading, setCascading] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [period, setPeriod] = useState<StatsPeriod>('30')
   const [stats, setStats] = useState<{ id: number; name: string } | null>(null)
   // the order the admin drags the nodes to; a poll must not undo a drag
@@ -97,6 +100,12 @@ export default function Nodes() {
               <Button variant="secondary" onClick={() => setCascading(true)}>
                 <Zap />
                 {t('qc.title')}
+              </Button>
+            )}
+            {cascadesOf(inbounds).length > 0 && (
+              <Button variant="secondary" onClick={() => setMoving(true)}>
+                <Shuffle />
+                {t('mc.title')}
               </Button>
             )}
             <Button onClick={() => setEditing('new')}>
@@ -180,7 +189,8 @@ export default function Nodes() {
           }}
         />
       )}
-      {cascading && <QuickCascade nodes={data ?? []} onClose={() => setCascading(false)} onDone={reload} />}
+      {cascading && <QuickCascade nodes={data ?? []} onClose={() => setCascading(false)} onDone={() => { reload(); reloadInbounds() }} />}
+      {moving && <MoveCascade nodes={data ?? []} inbounds={inbounds ?? []} onClose={() => setMoving(false)} onDone={reloadInbounds} />}
       {stats && <NodeStatsDialog node={stats} initial={period} onClose={() => setStats(null)} />}
       {installing && <InstallDialog node={installing} onClose={() => setInstalling(null)} />}
       <Confirm

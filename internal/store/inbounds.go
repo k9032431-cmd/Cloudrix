@@ -76,8 +76,29 @@ func (s *Store) CreateInbound(ctx context.Context, in *model.Inbound) error {
 }
 
 func (s *Store) UpdateInbound(ctx context.Context, in *model.Inbound) error {
+	return updateInbound(ctx, s.db, in)
+}
+
+// MoveInbounds saves inbounds together with their hosts, all or none.
+func (s *Store) MoveInbounds(ctx context.Context, inbounds []*model.Inbound) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		for _, in := range inbounds {
+			if err := updateInbound(ctx, tx, in); err != nil {
+				return err
+			}
+			for i := range in.Hosts {
+				if err := updateHost(ctx, tx, &in.Hosts[i]); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func updateInbound(ctx context.Context, db execer, in *model.Inbound) error {
 	settings, _ := json.Marshal(in.Settings)
-	res, err := s.db.ExecContext(ctx,
+	res, err := db.ExecContext(ctx,
 		`UPDATE inbounds SET tag = ?, protocol = ?, listen = ?, port = ?, address = ?, remark = ?, core_id = ?, node_id = ?, enabled = ?, settings = ? WHERE id = ?`,
 		in.Tag, in.Protocol, in.Listen, in.Port, in.Address, in.Remark, in.CoreID, nullID(in.NodeID), in.Enabled, string(settings), in.ID)
 	if isUnique(err) {
