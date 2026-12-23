@@ -3,7 +3,7 @@ import { post } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import type { Inbound, Node } from '../../lib/types'
 import { Button, ErrorNote, Modal, Select } from '../../components/ui'
-import { Picks, PortRow, Section, type CascadePort } from './QuickCascade'
+import { OpenPorts, Picks, Section, type CascadePort } from './QuickCascade'
 
 // cascadesOf lists the inbounds that enter at one node and leave at another.
 export const cascadesOf = (inbounds: Inbound[] | null | undefined) =>
@@ -43,11 +43,7 @@ export function MoveCascade({ nodes, inbounds, onClose, onDone }: { nodes: Node[
     return (
       <Modal open onClose={onClose} title={t('mc.done')} footer={<Button onClick={onClose}>{t('qc.close')}</Button>}>
         <p className="text-[13.5px] text-foreground">{t('qc.openPorts')}</p>
-        <ul className="mt-3 grid gap-2 text-[13px]">
-          {ports.map((p) => (
-            <PortRow key={p.tag} node={p.node} address={p.address} port={p.port} network={p.network} />
-          ))}
-        </ul>
+        <OpenPorts ports={ports} />
         <p className="hint mt-3">{t('mc.refresh')}</p>
       </Modal>
     )

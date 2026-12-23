@@ -3,7 +3,7 @@ import { post } from '../../lib/api'
 import { useFetch } from '../../lib/hooks'
 import { useI18n } from '../../lib/i18n'
 import type { Group, Node } from '../../lib/types'
-import { Button, ErrorNote, Field, Input, Modal, Select, Toggle } from '../../components/ui'
+import { Button, CopyButton, ErrorNote, Field, Input, Modal, Select, Toggle } from '../../components/ui'
 
 export interface CascadePort {
   node: string
@@ -58,12 +58,7 @@ export function QuickCascade({ nodes, onClose, onDone }: { nodes: Node[]; onClos
     return (
       <Modal open onClose={onClose} title={t('qc.done')} footer={<Button onClick={onClose}>{t('qc.close')}</Button>}>
         <p className="text-[13.5px] text-foreground">{t('qc.openPorts')}</p>
-        <ul className="mt-3 grid gap-2 text-[13px]">
-          {result.ports.map((p) => (
-            <PortRow key={p.tag} node={p.node} address={p.address} port={p.port} network={p.network} />
-          ))}
-          <PortRow node={result.exit_node} address={result.exit_address} port={result.bridge_port} network="tcp" />
-        </ul>
+        <OpenPorts ports={[...result.ports, { node: result.exit_node, address: result.exit_address, tag: '', port: result.bridge_port, network: 'tcp' }]} />
         <p className="hint mt-3">{t('qc.refresh')}</p>
       </Modal>
     )
@@ -165,15 +160,34 @@ export function Picks({ options, value, onFlip }: { options: { id: number; name:
   )
 }
 
-export function PortRow({ node, address, port, network }: { node: string; address: string; port: number; network: string }) {
+// OpenPorts lists the ports to open server by server, each with one command
+// to paste there.
+export function OpenPorts({ ports }: { ports: CascadePort[] }) {
+  const { t } = useI18n()
+  const servers = [...new Set(ports.map((p) => p.address))].map((address) => ports.filter((p) => p.address === address))
   return (
-    <li className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 ring-1 ring-inset ring-border">
-      <span className="min-w-0 truncate text-foreground">
-        {node} <span className="font-mono text-xs text-muted-foreground">{address}</span>
-      </span>
-      <span className="shrink-0 font-mono text-foreground">
-        {network.toUpperCase()} {port}
-      </span>
-    </li>
+    <ul className="mt-3 grid gap-3 text-[13px]">
+      {servers.map((list) => {
+        const command = [...new Set(list.map((p) => `ufw allow ${p.port}/${p.network}`))].join(' && ')
+        return (
+          <li key={list[0].address} className="grid gap-2 rounded-lg p-3 ring-1 ring-inset ring-border">
+            <div className="min-w-0 truncate font-medium text-foreground">
+              {list[0].node} <span className="font-mono text-xs font-normal text-muted-foreground">{list[0].address}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {list.map((p) => (
+                <span key={p.network + p.port} className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground ring-1 ring-inset ring-border">
+                  {p.network.toUpperCase()} {p.port}
+                </span>
+              ))}
+            </div>
+            <code className="block break-words rounded-md bg-muted px-2.5 py-2 font-mono text-[12.5px] leading-relaxed text-foreground">{command}</code>
+            <div>
+              <CopyButton text={command} label={t('qc.copyCommand')} />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
