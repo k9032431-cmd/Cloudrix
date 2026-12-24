@@ -149,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 
 				r.Get("/nodes", s.handleListNodes)
 				r.Get("/nodes/stats", s.handleNodesStats)
+				r.Get("/nodes/removal", s.handleNodeRemoval)
 				r.Get("/nodes/{id}/stats", s.handleNodeStats)
 				r.Post("/nodes", s.handleCreateNode)
 				r.Put("/nodes/order", s.handleReorderNodes)

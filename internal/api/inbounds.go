@@ -351,6 +351,18 @@ func (s *Server) editUserInbounds(r *http.Request, edit func([]string) ([]string
 	}
 }
 
+// dropUserInbounds takes deleted tags off hand-picked lists. A list with
+// nothing else on it stays: an empty one would mean "all inbounds".
+func (s *Server) dropUserInbounds(r *http.Request, gone []string) {
+	if len(gone) == 0 {
+		return
+	}
+	s.editUserInbounds(r, func(tags []string) ([]string, bool) {
+		left := slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return slices.Contains(gone, t) })
+		return left, len(left) > 0 && len(left) < len(tags)
+	})
+}
+
 func (s *Server) handleDeleteInbound(w http.ResponseWriter, r *http.Request) {
 	id, ok := idParam(w, r)
 	if !ok {
@@ -366,15 +378,7 @@ func (s *Server) handleDeleteInbound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "inbound.delete", in.Tag, "")
-	// Drop the tag from hand-picked lists, unless it was the only one:
-	// an empty list would mean "all inbounds".
-	s.editUserInbounds(r, func(tags []string) ([]string, bool) {
-		i := slices.Index(tags, in.Tag)
-		if i < 0 || len(tags) == 1 {
-			return nil, false
-		}
-		return slices.Delete(tags, i, i+1), true
-	})
+	s.dropUserInbounds(r, []string{in.Tag})
 	s.usersChanged()
 	w.WriteHeader(http.StatusNoContent)
 }

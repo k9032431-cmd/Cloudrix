@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"regexp"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -333,34 +332,19 @@ func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	n, err := s.store.GetNode(r.Context(), id)
+	n, err := s.removeNodes(r, []int64{id})
+	if err == nil && n == 0 {
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	inbounds, err := s.store.ListInbounds(r.Context())
-	if err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	for _, in := range inbounds {
-		if ex := in.Settings.ExitNodeID; ex != nil && *ex == id {
-			writeError(w, http.StatusConflict, "inbound "+in.Tag+" exits through this node: change it first")
-			return
-		}
-	}
-	if err := s.store.DeleteNode(r.Context(), id); err != nil {
-		s.writeStoreError(w, err)
-		return
-	}
-	s.audit(r, "node.delete", n.Name, "")
-	s.usersChanged()
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleBulkNodes applies one action to several nodes:
-// {"ids": [...], "action": "enable" | "disable" | "delete"}. A delete is
-// refused as a whole while an inbound exits through one of the nodes.
+// {"ids": [...], "action": "enable" | "disable" | "delete"}.
 func (s *Server) handleBulkNodes(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		IDs    []int64 `json:"ids"`
@@ -374,17 +358,13 @@ func (s *Server) handleBulkNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Action == "delete" {
-		inbounds, err := s.store.ListInbounds(r.Context())
+		n, err := s.removeNodes(r, in.IDs)
 		if err != nil {
 			s.writeStoreError(w, err)
 			return
 		}
-		for _, ib := range inbounds {
-			if ex := ib.Settings.ExitNodeID; ex != nil && slices.Contains(in.IDs, *ex) {
-				writeError(w, http.StatusConflict, "inbound "+ib.Tag+" exits through one of these nodes: change it first")
-				return
-			}
-		}
+		writeJSON(w, http.StatusOK, map[string]int{"affected": n})
+		return
 	}
 	affected := 0
 	for _, id := range in.IDs {
@@ -397,8 +377,6 @@ func (s *Server) handleBulkNodes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch in.Action {
-		case "delete":
-			err = s.store.DeleteNode(r.Context(), id)
 		case "disable":
 			n.Status = model.NodeDisabled
 			err = s.store.UpdateNode(r.Context(), n)

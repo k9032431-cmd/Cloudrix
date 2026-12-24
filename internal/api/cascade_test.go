@@ -88,9 +88,6 @@ func TestCascade(t *testing.T) {
 	if r := e.do("POST", "/api/inbounds", root, clash, nil); r.StatusCode != 400 {
 		t.Fatalf("bridge port clash: %d", r.StatusCode)
 	}
-	if r := e.do("DELETE", fmt.Sprintf("/api/nodes/%d", exit.ID), root, nil, nil); r.StatusCode != 409 {
-		t.Fatalf("delete exit node in use: %d", r.StatusCode)
-	}
 
 	// a disabled exit node blocks the traffic instead of leaking it
 	e.do("PUT", fmt.Sprintf("/api/nodes/%d", exit.ID), root, nodeInput{Name: "fi", Address: "fi.example.com", Disabled: true, BridgePort: port}, nil)

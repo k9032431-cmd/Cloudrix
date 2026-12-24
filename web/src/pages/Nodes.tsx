@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Reorder, useDragControls } from 'framer-motion'
 import { ChartUp, CircleAlert, GripVertical, Info, Pencil, Plus, RefreshCw, Shuffle, Terminal, Trash2, Zap } from '../components/icons'
-import { del, post, put } from '../lib/api'
+import { post, put } from '../lib/api'
 import { useFetch } from '../lib/hooks'
 import { useI18n } from '../lib/i18n'
 import { formatBytes, relativeTime } from '../lib/format'
@@ -15,6 +15,7 @@ import { NodesTabs } from '../components/NodesTabs'
 import { NodeStatsDialog, NodesOverview, PeriodSwitch, type StatsPeriod } from './nodes/NodeStats'
 import { QuickCascade } from './nodes/QuickCascade'
 import { MoveCascade, cascadesOf } from './nodes/MoveCascade'
+import { RemoveNodes } from './nodes/RemoveNodes'
 
 interface InstallInfo {
   command: string
@@ -28,7 +29,7 @@ export default function Nodes() {
   const { data: cores } = useFetch<Core[]>('/api/cores')
   const { data: inbounds, reload: reloadInbounds } = useFetch<Inbound[]>('/api/inbounds')
   const [editing, setEditing] = useState<Node | 'new' | null>(null)
-  const [deleting, setDeleting] = useState<Node | null>(null)
+  const [deleting, setDeleting] = useState<Node[]>([])
   const [installing, setInstalling] = useState<Node | null>(null)
   const [cascading, setCascading] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -39,7 +40,6 @@ export default function Nodes() {
   const dragging = useRef(false)
   const toast = useToast()
   const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [bulkDeleting, setBulkDeleting] = useState(false)
   useEffect(() => {
     if (!dragging.current) setList(data ?? [])
   }, [data])
@@ -149,7 +149,7 @@ export default function Nodes() {
           <Button size="sm" variant="secondary" onClick={() => bulk('disable')}>
             {t('hosts.disable')}
           </Button>
-          <Button size="sm" variant="danger" onClick={() => setBulkDeleting(true)}>
+          <Button size="sm" variant="danger" onClick={() => setDeleting(list.filter((n) => selected.has(n.id)))}>
             <Trash2 />
             {t('common.delete')}
           </Button>
@@ -168,7 +168,7 @@ export default function Nodes() {
               onInstall={() => setInstalling(n)}
               onStats={() => setStats(n)}
               onEdit={() => setEditing(n)}
-              onDelete={() => setDeleting(n)}
+              onDelete={() => setDeleting([n])}
             />
           ))}
         </Reorder.Group>
@@ -180,7 +180,7 @@ export default function Nodes() {
           onClose={() => setEditing(null)}
           onDelete={(n) => {
             setEditing(null)
-            setDeleting(n)
+            setDeleting([n])
           }}
           onSaved={(saved, created) => {
             setEditing(null)
@@ -193,23 +193,16 @@ export default function Nodes() {
       {moving && <MoveCascade nodes={data ?? []} inbounds={inbounds ?? []} onClose={() => setMoving(false)} onDone={reloadInbounds} />}
       {stats && <NodeStatsDialog node={stats} initial={period} onClose={() => setStats(null)} />}
       {installing && <InstallDialog node={installing} onClose={() => setInstalling(null)} />}
-      <Confirm
-        open={!!deleting}
-        onClose={() => setDeleting(null)}
-        title={t('common.delete')}
-        message={t('common.confirmDelete', { name: deleting?.name ?? '' })}
-        onConfirm={async () => {
-          await del(`/api/nodes/${deleting!.id}`)
-          reload()
-        }}
-      />
-      <Confirm
-        open={bulkDeleting}
-        onClose={() => setBulkDeleting(false)}
-        title={t('common.delete')}
-        message={t('bulk.confirmDelete', { n: selected.size })}
-        onConfirm={() => bulk('delete')}
-      />
+      {deleting.length > 0 && (
+        <RemoveNodes
+          nodes={deleting}
+          onClose={() => setDeleting([])}
+          onDone={() => {
+            reload()
+            reloadInbounds()
+          }}
+        />
+      )}
     </>
   )
 }

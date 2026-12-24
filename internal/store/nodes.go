@@ -64,9 +64,37 @@ func (s *Store) UpdateNode(ctx context.Context, n *model.Node) error {
 	return affected(res, err)
 }
 
-func (s *Store) DeleteNode(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id)
-	return affected(res, err)
+// NodeRemoval is what goes when nodes are deleted.
+type NodeRemoval struct {
+	Nodes, Cores, Inbounds, Hosts []int64
+	EditHosts                     []*model.Host // hosts that stay with fewer addresses
+}
+
+// RemoveNodes deletes nodes and what depends on them, all or none.
+func (s *Store) RemoveNodes(ctx context.Context, p NodeRemoval) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		for _, h := range p.EditHosts {
+			if err := updateHost(ctx, tx, h); err != nil {
+				return err
+			}
+		}
+		for _, del := range []struct {
+			query string
+			ids   []int64
+		}{
+			{`DELETE FROM hosts WHERE id = ?`, p.Hosts},
+			{`DELETE FROM inbounds WHERE id = ?`, p.Inbounds},
+			{`DELETE FROM nodes WHERE id = ?`, p.Nodes},
+			{`DELETE FROM cores WHERE id = ?`, p.Cores},
+		} {
+			for _, id := range del.ids {
+				if _, err := tx.ExecContext(ctx, del.query, id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) GetNode(ctx context.Context, id int64) (*model.Node, error) {
