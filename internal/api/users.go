@@ -177,7 +177,13 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			s.writeStoreError(w, err)
 			return
 		}
-		if n >= a.UserLimit {
+		// an unused app code already holds a place
+		codes, err := s.store.CountUnusedCodes(r.Context(), a.ID)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		if n+codes >= a.UserLimit {
 			writeError(w, http.StatusForbidden, fmt.Sprintf("user limit reached (%d)", a.UserLimit))
 			return
 		}
@@ -307,6 +313,10 @@ func (s *Server) handleUserSubscription(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if u.AppOnly { // keys go to the phone only
+		writeJSON(w, http.StatusOK, map[string]any{"url": "", "mirror_url": "", "links": []string{}, "gdrive": userDriveView{}})
+		return
+	}
 	eps, err := s.endpoints(r.Context(), u)
 	if err != nil {
 		s.writeStoreError(w, err)
@@ -324,6 +334,10 @@ func (s *Server) handleUserSubscription(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleUserHappLink(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.ownedUser(w, r)
 	if !ok {
+		return
+	}
+	if u.AppOnly {
+		writeError(w, http.StatusBadRequest, "this user has the Cloudrix VPN app only")
 		return
 	}
 	target := s.subURL(r, u)

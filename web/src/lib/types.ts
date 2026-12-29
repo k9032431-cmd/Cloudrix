@@ -41,6 +41,7 @@ export interface User {
   online_at: string | null
   sub_updated_at: string | null
   sub_user_agent: string
+  app_only: boolean // keys only in the Cloudrix VPN app
   online_ips?: string[]
   kicked_ips?: string[]
 }
@@ -57,6 +58,38 @@ export interface UserInput {
   group_ids: number[]
   note: string
   admin_id?: number
+}
+
+export interface AppPlan {
+  name: string
+  days: number
+  data_limit: number
+  price: string
+}
+
+export interface AppCode {
+  id: number
+  code?: string // forgotten once used
+  last4: string
+  kind: 'new' | 'user'
+  plan: string
+  days: number
+  data_limit: number
+  note: string
+  username?: string
+  by_phone: boolean
+  admin_name?: string
+  created_at: string
+  expires_at: string | null
+  used_at: string | null
+}
+
+export interface AppPhone {
+  model: string
+  os: string
+  ip: string
+  created_at: string
+  last_seen: string
 }
 
 export interface Group {
@@ -340,6 +373,7 @@ export interface SubscriptionInfo {
   url?: string
   happ_link?: string
   protected: boolean
+  app_only?: boolean
   gdrive_url?: string
   title: string
   announce?: string

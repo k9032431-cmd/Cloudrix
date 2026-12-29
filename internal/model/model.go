@@ -115,6 +115,9 @@ type User struct {
 	OnlineAt       *time.Time    `json:"online_at"`
 	SubUpdatedAt   *time.Time    `json:"sub_updated_at"`
 	SubUserAgent   string        `json:"sub_user_agent"`
+	// AppOnly users get their keys only in Cloudrix VPN, on the phone that
+	// used their code; every other way out refuses them.
+	AppOnly bool `json:"app_only"`
 
 	// Live data from the nodes, not stored: the IPs the user is connected
 	// from, and the oldest devices cut off for going over the device limit.

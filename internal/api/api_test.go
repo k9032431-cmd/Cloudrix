@@ -30,12 +30,14 @@ type env struct {
 	srv  *httptest.Server
 	st   *store.Store
 	api  *Server
+	path string // database file
 	node *int64 // every inbound in the tests is served by this node
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	path := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	if err := st.CreateNode(context.Background(), n); err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, srv: srv, st: st, api: s, node: &n.ID}
+	return &env{t: t, srv: srv, st: st, api: s, path: path, node: &n.ID}
 }
 
 func (e *env) do(method, path, token string, body any, out any) *http.Response {

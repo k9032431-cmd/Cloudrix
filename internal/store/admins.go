@@ -73,6 +73,10 @@ func (s *Store) MoveUsers(ctx context.Context, from, to int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// app codes of these users go along; unused ones for new users stay
+	if _, err := s.db.ExecContext(ctx, `UPDATE app_codes SET admin_id = ? WHERE admin_id = ? AND user_id IS NOT NULL`, to, from); err != nil {
+		return 0, err
+	}
 	return res.RowsAffected()
 }
 

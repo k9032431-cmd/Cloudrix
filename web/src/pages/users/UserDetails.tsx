@@ -10,8 +10,9 @@ import type { DailyTraffic, Device, User, UserDrive } from '../../lib/types'
 import { Button, Confirm, CopyButton, ErrorNote, IconButton, Modal, ProgressBar, QR, cx, Segmented, Skeleton } from '../../components/ui'
 import { UserPresenceBadge } from '../../components/StatusBadge'
 import { TrafficChart } from '../Dashboard'
+import AppCard from './AppCard'
 
-type Tab = 'sub' | 'links' | 'devices'
+type Tab = 'sub' | 'links' | 'devices' | 'app'
 
 interface SubInfo {
   url: string
@@ -32,7 +33,7 @@ export default function UserDetails({
   onChanged: (u: User | null) => void
 }) {
   const { t, lang } = useI18n()
-  const [tab, setTab] = useState<Tab>('sub')
+  const [tab, setTab] = useState<Tab>(user.app_only ? 'app' : 'sub')
   const [confirm, setConfirm] = useState<'delete' | 'revoke' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { data: sub, reload: reloadSub } = useFetch<SubInfo>(`/api/users/${user.id}/subscription?v=${user.sub_token}`)
@@ -120,7 +121,7 @@ export default function UserDetails({
       )}
 
       <div className="mb-4 flex gap-0.5 overflow-x-auto border-b border-border sm:gap-1">
-        {(['sub', 'links', 'devices'] as const).map((k) => (
+        {(user.app_only ? (['app'] as const) : (['sub', 'links', 'devices', 'app'] as const)).map((k) => (
           <button
             key={k}
             onClick={() => setTab(k)}
@@ -129,7 +130,7 @@ export default function UserDetails({
               tab === k ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            {k === 'sub' ? t('users.subscription') : k === 'links' ? `${t('users.links')} (${sub?.links.length ?? 0})` : t('users.devices')}
+            {k === 'sub' ? t('users.subscription') : k === 'links' ? `${t('users.links')} (${sub?.links.length ?? 0})` : k === 'app' ? t('userApp.tab') : t('users.devices')}
             {tab === k && (
               <motion.span
                 layoutId="user-tab-underline"
@@ -153,6 +154,16 @@ export default function UserDetails({
             </div>
           ))}
         </div>
+      )}
+
+      {tab === 'app' && (
+        <AppCard
+          user={user}
+          onChanged={(u) => {
+            setTab('sub')
+            onChanged(u)
+          }}
+        />
       )}
 
       {tab === 'devices' && (

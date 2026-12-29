@@ -19,6 +19,11 @@ import (
 )
 
 func (s *Server) subURL(r *http.Request, u *model.User) string {
+	return s.subBase(r) + "/" + u.SubToken
+}
+
+// subBase is the public address all subscription links start with.
+func (s *Server) subBase(r *http.Request) string {
 	base := s.cfg.SubPublicURL
 	if base == "" {
 		scheme := "http"
@@ -27,7 +32,7 @@ func (s *Server) subURL(r *http.Request, u *model.User) string {
 		}
 		base = scheme + "://" + r.Host
 	}
-	return base + s.cfg.SubPath + "/" + u.SubToken
+	return base + s.cfg.SubPath
 }
 
 // endpoints resolves the inbounds a user can connect to; inactive users get none.
@@ -78,6 +83,12 @@ func nodeDown(n *model.Node) bool {
 // isHapp reports whether the request comes from the Happ client.
 func isHapp(r *http.Request) bool {
 	return strings.Contains(strings.ToLower(r.UserAgent()), "happ")
+}
+
+// isCloudrixApp reports whether the request comes from Cloudrix VPN, which
+// hides keys and, like Happ, checks certificate pins.
+func isCloudrixApp(r *http.Request) bool {
+	return strings.HasPrefix(r.UserAgent(), "CloudrixVPN/")
 }
 
 // detectFormat picks the subscription format from ?format= or the client User-Agent.
@@ -136,7 +147,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	if isHapp(r) {
 		eps = sub.ForHapp(eps)
-	} else {
+	} else if !isCloudrixApp(r) {
 		eps = sub.ForOther(eps)
 	}
 
@@ -144,7 +155,9 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	// A refused client gets one dummy key named after the reason, so any
 	// app shows the user why instead of an empty list.
 	var refused string
-	if hwid := r.Header.Get("x-hwid"); hwid != "" {
+	if u.AppOnly {
+		refused = msgAppOnly
+	} else if hwid := r.Header.Get("x-hwid"); hwid != "" {
 		allowed, err := s.store.TouchDevice(r.Context(), u.ID, store.Device{
 			HWID: hwid, Platform: r.Header.Get("x-device-os"), OSVersion: r.Header.Get("x-ver-os"),
 			DeviceModel: r.Header.Get("x-device-model"), UserAgent: r.UserAgent(), IP: s.subClientIP(r),
@@ -168,7 +181,7 @@ func (s *Server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Protected mode: only Happ gets configs, and it is told to hide them.
-	if refused == "" && s.branding().HappOnly && !isHapp(r) {
+	if refused == "" && s.branding().HappOnly && !isHapp(r) && !isCloudrixApp(r) {
 		refused = msgHappOnly
 	}
 	if refused != "" {
@@ -248,6 +261,7 @@ type subscriptionInfo struct {
 	URL           string              `json:"url,omitempty"`
 	HappLink      string              `json:"happ_link,omitempty"` // encrypted: Happ hides the keys inside
 	Protected     bool                `json:"protected"`
+	AppOnly       bool                `json:"app_only,omitempty"`
 	DriveURL      string              `json:"gdrive_url,omitempty"` // backup link through googleapis.com
 	Title         string              `json:"title"`
 	Announce      string              `json:"announce,omitempty"`
@@ -276,6 +290,12 @@ func (s *Server) handleSubscriptionInfo(w http.ResponseWriter, r *http.Request) 
 	}
 	b := s.brandingFor(r.Context(), u)
 	info.Title, info.Announce, info.SupportURL = b.Title, b.userAnnounce(u), b.SupportURL
+	if u.AppOnly {
+		info.AppOnly, info.Protected, info.URL = true, true, ""
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, info)
+		return
+	}
 	if link, err := s.happ.Link(r.Context(), info.URL); err == nil {
 		info.HappLink = link
 	} else {
@@ -309,7 +329,7 @@ func (s *Server) handleWireGuardConf(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if u.DeviceLimit > 0 || s.branding().HappOnly {
+	if u.DeviceLimit > 0 || u.AppOnly || s.branding().HappOnly {
 		http.NotFound(w, r)
 		return
 	}
@@ -342,6 +362,7 @@ const (
 	msgDeviceLimit = "⛔ Лимит устройств: ключ уже используется на другом устройстве"
 	msgNoHWID      = "⛔ Приложение не передаёт Device ID. Используйте Happ"
 	msgHappOnly    = "⛔ Откройте эту подписку в приложении Happ"
+	msgAppOnly     = "⛔ Подписка работает только в приложении Cloudrix VPN"
 )
 
 // withNotice replaces the links with one key that cannot connect and is

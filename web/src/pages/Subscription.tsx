@@ -95,6 +95,12 @@ export default function Subscription() {
               </Card>
             )}
 
+            {data.app_only && (
+              <Card delay={0.28} className="p-6 text-center">
+                <p className="text-sm text-muted-foreground">{t('sub.appOnly')}</p>
+              </Card>
+            )}
+
             {data.protected && happLink && (
               <Card delay={0.28} className="flex flex-col items-center gap-4 p-6 text-center">
                 <QR value={happLink} size={200} />

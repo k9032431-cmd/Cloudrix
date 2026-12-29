@@ -251,6 +251,9 @@ func (d *driveSyncer) runTouched(ctx context.Context) {
 // render produces the file body clients download from Drive. Drive cannot
 // send subscription headers, so the plain format carries them as comments.
 func (d *driveSyncer) render(ctx context.Context, u *model.User) ([]byte, error) {
+	if u.AppOnly {
+		return d.s.renderAppCopy(ctx, u)
+	}
 	eps, err := d.s.endpoints(ctx, u)
 	if err != nil {
 		return nil, err
@@ -759,6 +762,10 @@ func (s *Server) userDrive(ctx context.Context, u *model.User) userDriveView {
 func (s *Server) handleUserDrive(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.ownedUser(w, r)
 	if !ok {
+		return
+	}
+	if u.AppOnly {
+		writeError(w, http.StatusBadRequest, "this user has the Cloudrix VPN app only")
 		return
 	}
 	if !s.drive.ready() {

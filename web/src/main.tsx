@@ -45,6 +45,8 @@ const Cores = page(() => import('./pages/Cores'))
 const CoreEditor = page(() => import('./pages/CoreEditor'))
 const Hosts = page(() => import('./pages/Hosts'))
 const Nodes = page(() => import('./pages/Nodes'))
+const AppCodes = page(() => import('./pages/AppCodes'))
+const AppLink = page(() => import('./pages/AppLink'))
 const Groups = page(() => import('./pages/Groups'))
 const Admins = page(() => import('./pages/Admins'))
 const Audit = page(() => import('./pages/Audit'))
@@ -96,6 +98,7 @@ function App() {
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/sub/app" element={<AppLink />} />
         <Route path="/sub/:token" element={<Subscription />} />
         <Route
           element={
@@ -106,6 +109,7 @@ function App() {
         >
           <Route index element={<Dashboard />} />
           <Route path="users" element={<UsersPage />} />
+          <Route path="app-codes" element={<AppCodes />} />
           <Route path="cores" element={<Protected sudo><Cores /></Protected>} />
           <Route path="cores/:id" element={<Protected sudo><CoreEditor /></Protected>} />
           <Route path="core" element={<Navigate to="/cores" replace />} />

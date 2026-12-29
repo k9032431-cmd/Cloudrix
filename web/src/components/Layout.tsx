@@ -25,6 +25,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Smartphone,
   Sun,
   Users,
   Zap,
@@ -287,6 +288,7 @@ export default function Layout() {
           items: [
             { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard, show: true },
             { to: '/users', label: t('nav.users'), icon: Users, show: true, count: stats ? String(stats.users.total) : undefined },
+            { to: '/app-codes', label: t('nav.appCodes'), icon: Smartphone, show: true },
             { to: '/hosts', label: t('nav.hosts'), icon: Globe, show: sudo },
             { to: '/groups', label: t('nav.groups'), icon: Layers, show: sudo },
             { to: '/nodes', label: t('nav.nodes'), icon: Server, show: sudo, count: stats?.nodes?.total ? `${stats.nodes.connected}/${stats.nodes.total}` : undefined },

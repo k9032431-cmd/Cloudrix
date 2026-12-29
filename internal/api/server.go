@@ -35,6 +35,7 @@ type Server struct {
 	happ      *happ.Encryptor
 	devices   *deviceGuard
 	adminHold adminHold
+	codeLimit *loginLimiter // wrong app codes per IP
 	// OnUsersChanged is called after mutations that affect core configs.
 	OnUsersChanged func()
 	// OnRestart restarts the panel (set by main); a restore needs it.
@@ -49,6 +50,8 @@ func New(cfg config.Config, st *store.Store, issuer *auth.Issuer, log *slog.Logg
 		nodes:   newNodeHub(),
 		happ:    happ.NewEncryptor(),
 		devices: newDeviceGuard(),
+		// generous: a whole mobile network can share one IP
+		codeLimit: newLoginLimiter(30, 10*time.Minute),
 	}
 	s.drive = newDriveSyncer(s, gdrive.Google)
 	s.brand = s.defaultBranding()
@@ -112,6 +115,14 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users/{id}/traffic", s.handleUserTraffic)
 			r.Post("/users/{id}/gdrive", s.handleUserDrive)
 			r.Delete("/users/{id}/gdrive", s.handleDeleteUserDrive)
+			r.Get("/users/{id}/app", s.handleUserApp)
+			r.Post("/users/{id}/app/code", s.handleUserAppCode)
+			r.Delete("/users/{id}/app", s.handleReleaseApp)
+
+			r.Get("/app/plans", s.handleListPlans)
+			r.Get("/app/codes", s.handleListCodes)
+			r.Post("/app/codes", s.handleCreateCodes)
+			r.Delete("/app/codes/{id}", s.handleCancelCode)
 
 			r.Get("/inbounds", s.handleListInbounds)
 			r.Get("/groups", s.handleListGroups)
@@ -159,6 +170,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/nodes/{id}/install", s.handleNodeInstall)
 				r.Post("/nodes/{id}/rotate", s.handleNodeRotate)
 
+				r.Put("/app/plans", s.handleUpdatePlans)
+
 				r.Get("/settings/subscription", s.handleGetBranding)
 				r.Put("/settings/subscription", s.handleUpdateBranding)
 				r.Get("/settings/gdrive", s.handleGetDrive)
@@ -188,6 +201,14 @@ func (s *Server) Handler() http.Handler {
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })
 	})
 
+	// The Cloudrix VPN app. Under the subscription path, so a mirror that
+	// forwards only subscriptions serves it too.
+	r.Get(s.cfg.SubPath+"/app", s.serveSPA)
+	r.Route(s.cfg.SubPath+"/app/v1", func(r chi.Router) {
+		r.Post("/activate", s.handleAppActivate)
+		r.Post("/servers", s.handleAppServers)
+		r.Post("/move", s.handleAppMove)
+	})
 	r.Route(s.cfg.SubPath+"/{token}", func(r chi.Router) {
 		r.Get("/", s.handleSubscription)
 		r.Get("/info", s.handleSubscriptionInfo)

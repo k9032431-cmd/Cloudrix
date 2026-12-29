@@ -232,6 +232,41 @@ var migrations = []string{
 	// subscription title per admin (dealer); the IP a device last fetched from
 	`ALTER TABLE admins ADD COLUMN sub_title TEXT NOT NULL DEFAULT '';
 	ALTER TABLE user_devices ADD COLUMN ip TEXT NOT NULL DEFAULT '';`,
+	// Cloudrix VPN app: one-time codes, and the one phone of each app-only user
+	`ALTER TABLE users ADD COLUMN app_only INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE app_codes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		hash TEXT NOT NULL UNIQUE,
+		code TEXT NOT NULL DEFAULT '',
+		last4 TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		plan TEXT NOT NULL DEFAULT '',
+		days INTEGER NOT NULL DEFAULT 0,
+		data_limit INTEGER NOT NULL DEFAULT 0,
+		group_ids TEXT NOT NULL DEFAULT '[]',
+		note TEXT NOT NULL DEFAULT '',
+		user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+		by_phone INTEGER NOT NULL DEFAULT 0,
+		admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER,
+		used_at INTEGER,
+		used_key TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX app_codes_admin ON app_codes (admin_id, used_at);
+	CREATE INDEX app_codes_user ON app_codes (user_id);
+	CREATE TABLE app_phones (
+		user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		key TEXT NOT NULL UNIQUE,
+		device_id TEXT NOT NULL DEFAULT '',
+		model TEXT NOT NULL DEFAULT '',
+		os TEXT NOT NULL DEFAULT '',
+		ip TEXT NOT NULL DEFAULT '',
+		drive_key TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		last_seen INTEGER NOT NULL,
+		moved_at INTEGER
+	);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

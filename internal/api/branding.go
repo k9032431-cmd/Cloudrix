@@ -264,9 +264,18 @@ func (s *Server) viaMirror(r *http.Request) bool {
 
 // mirrorURL is the user's subscription through the mirror, if one is set.
 func (s *Server) mirrorURL(u *model.User) string {
+	base := s.mirrorBase()
+	if base == "" {
+		return ""
+	}
+	return base + "/" + u.SubToken
+}
+
+// mirrorBase is subBase through the mirror, empty without one.
+func (s *Server) mirrorBase() string {
 	base := s.branding().MirrorURL
 	if base == "" {
 		return ""
 	}
-	return base + s.cfg.SubPath + "/" + u.SubToken
+	return base + s.cfg.SubPath
 }

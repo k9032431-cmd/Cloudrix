@@ -13,7 +13,7 @@ import (
 
 const userCols = `id, username, sub_token, status, data_limit, used_traffic, lifetime_used, expire_at,
 	on_hold_duration, reset_strategy, last_reset_at, device_limit, inbounds, note, admin_id, credentials,
-	created_at, online_at, sub_updated_at, sub_user_agent, group_ids`
+	created_at, online_at, sub_updated_at, sub_user_agent, group_ids, app_only`
 
 func scanUser(row interface{ Scan(...any) error }) (*model.User, error) {
 	var u model.User
@@ -22,7 +22,7 @@ func scanUser(row interface{ Scan(...any) error }) (*model.User, error) {
 	var inbounds, creds, groups string
 	err := row.Scan(&u.ID, &u.Username, &u.SubToken, &u.Status, &u.DataLimit, &u.UsedTraffic, &u.LifetimeUsed, &expire,
 		&u.OnHoldDuration, &u.ResetStrategy, &lastReset, &u.DeviceLimit, &inbounds, &u.Note, &u.AdminID, &creds,
-		&created, &online, &subUpdated, &u.SubUserAgent, &groups)
+		&created, &online, &subUpdated, &u.SubUserAgent, &groups, &u.AppOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -53,6 +53,10 @@ func scanUser(row interface{ Scan(...any) error }) (*model.User, error) {
 }
 
 func (s *Store) CreateUser(ctx context.Context, u *model.User) error {
+	return createUser(ctx, s.db, u)
+}
+
+func createUser(ctx context.Context, db execer, u *model.User) error {
 	now := time.Now().UTC()
 	u.CreatedAt = now
 	u.LastResetAt = now
@@ -65,11 +69,11 @@ func (s *Store) CreateUser(ctx context.Context, u *model.User) error {
 	inbounds, _ := json.Marshal(u.Inbounds)
 	groups, _ := json.Marshal(u.GroupIDs)
 	creds, _ := json.Marshal(u.Credentials)
-	res, err := s.db.ExecContext(ctx, `INSERT INTO users (username, sub_token, status, data_limit, used_traffic, lifetime_used,
-		expire_at, on_hold_duration, reset_strategy, last_reset_at, device_limit, inbounds, note, admin_id, credentials, created_at, group_ids)
-		VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	res, err := db.ExecContext(ctx, `INSERT INTO users (username, sub_token, status, data_limit, used_traffic, lifetime_used,
+		expire_at, on_hold_duration, reset_strategy, last_reset_at, device_limit, inbounds, note, admin_id, credentials, created_at, group_ids, app_only)
+		VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		u.Username, u.SubToken, u.Status, u.DataLimit, nullUnix(u.ExpireAt), u.OnHoldDuration, u.ResetStrategy,
-		unix(now), u.DeviceLimit, string(inbounds), u.Note, u.AdminID, string(creds), unix(now), string(groups))
+		unix(now), u.DeviceLimit, string(inbounds), u.Note, u.AdminID, string(creds), unix(now), string(groups), u.AppOnly)
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -80,8 +84,13 @@ func (s *Store) CreateUser(ctx context.Context, u *model.User) error {
 	return err
 }
 
-// UpdateUser writes every mutable field of u.
+// UpdateUser writes every mutable field of u, except AppOnly: only a used
+// code and ReleaseApp change that.
 func (s *Store) UpdateUser(ctx context.Context, u *model.User) error {
+	return updateUser(ctx, s.db, u)
+}
+
+func updateUser(ctx context.Context, db execer, u *model.User) error {
 	if u.Inbounds == nil {
 		u.Inbounds = []string{}
 	}
@@ -91,7 +100,7 @@ func (s *Store) UpdateUser(ctx context.Context, u *model.User) error {
 	inbounds, _ := json.Marshal(u.Inbounds)
 	groups, _ := json.Marshal(u.GroupIDs)
 	creds, _ := json.Marshal(u.Credentials)
-	res, err := s.db.ExecContext(ctx, `UPDATE users SET username = ?, sub_token = ?, status = ?, data_limit = ?, used_traffic = ?,
+	res, err := db.ExecContext(ctx, `UPDATE users SET username = ?, sub_token = ?, status = ?, data_limit = ?, used_traffic = ?,
 		expire_at = ?, on_hold_duration = ?, reset_strategy = ?, last_reset_at = ?, device_limit = ?, inbounds = ?, note = ?,
 		admin_id = ?, credentials = ?, group_ids = ? WHERE id = ?`,
 		u.Username, u.SubToken, u.Status, u.DataLimit, u.UsedTraffic, nullUnix(u.ExpireAt), u.OnHoldDuration, u.ResetStrategy,
